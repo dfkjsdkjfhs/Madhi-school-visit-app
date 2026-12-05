@@ -4,31 +4,54 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Brand tokens. Placeholder palette until the Madi Foundation website and
- * brand assets are supplied: swap --primary / --accent values here.
+ * Madhi Foundation brand tokens (inspired by https://www.madhifoundation.org/)
+ * with full light and dark theme support.
  */
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.985 0.003 160);
-  --foreground: oklch(0.2 0.02 200);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 200);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.02 200);
-  --primary: oklch(0.47 0.1 175);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.012 170);
-  --secondary-foreground: oklch(0.25 0.03 190);
-  --muted: oklch(0.96 0.006 170);
-  --muted-foreground: oklch(0.48 0.02 200);
-  --accent: oklch(0.94 0.03 165);
-  --accent-foreground: oklch(0.25 0.05 180);
-  --destructive: oklch(0.577 0.245 27.325);
-  --success: oklch(0.52 0.13 150);
-  --warning: oklch(0.7 0.15 70);
-  --border: oklch(0.91 0.01 180);
-  --input: oklch(0.89 0.01 180);
-  --ring: oklch(0.6 0.09 175);
+  --background: #fffdf7;
+  --foreground: #1a1a1a;
+  --card: #ffffff;
+  --card-foreground: #1a1a1a;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a1a;
+  --primary: #fdb913;
+  --primary-foreground: #1a1a1a;
+  --secondary: #fbf2e0;
+  --secondary-foreground: #1a1a1a;
+  --muted: #f7f1e3;
+  --muted-foreground: #5c5649;
+  --accent: #fff3d1;
+  --accent-foreground: #1a1a1a;
+  --destructive: #d9381e;
+  --success: #1b8a4b;
+  --warning: #e58e09;
+  --border: #eadfc7;
+  --input: #dfd2b5;
+  --ring: #e5a60f;
+}
+
+.dark {
+  --background: #151515;
+  --foreground: #f5f3ee;
+  --card: #1e1e1e;
+  --card-foreground: #f5f3ee;
+  --popover: #1e1e1e;
+  --popover-foreground: #f5f3ee;
+  --primary: #fdb913;
+  --primary-foreground: #151515;
+  --secondary: #2a261d;
+  --secondary-foreground: #f5f3ee;
+  --muted: #24221d;
+  --muted-foreground: #b5ae9e;
+  --accent: #2f2818;
+  --accent-foreground: #fdb913;
+  --destructive: #ef5350;
+  --success: #34c774;
+  --warning: #fdb913;
+  --border: #332e24;
+  --input: #3d372b;
+  --ring: #fdb913;
 }
 
 @theme inline {
@@ -56,7 +79,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-lexend);
   --font-mono: var(--font-geist-mono);
 }
 

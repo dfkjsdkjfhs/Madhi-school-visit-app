@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { serverEnv } from "@/lib/server-env";
 import type { Member, MemberRole } from "@/lib/types";
 
 export type AuthContext = {
@@ -13,21 +14,25 @@ export type AuthContext = {
 };
 
 /**
- * Google sign-in proves identity; Foundation membership (public.members)
- * decides access. Returns null when not signed in, "forbidden" when signed in
- * without an active membership.
+ * Supabase auth (email/password or Google) proves identity; single-user
+ * email lock (AUTHORIZED_USER_EMAIL) + public.members decide access.
+ * Returns null when not signed in, "forbidden" when signed in without access.
  */
 export async function getAuthContext(): Promise<AuthContext | null | "forbidden"> {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   const user = userData.user;
   if (!user) return null;
+  const email = (user.email ?? "").trim().toLowerCase();
+  if (serverEnv.authorizedUserEmail && email !== serverEnv.authorizedUserEmail) {
+    return "forbidden";
+  }
   const { data: role } = await supabase.rpc("current_member_role");
   if (!role) return "forbidden";
   const { data: member } = await supabase
     .from("members")
     .select("email, role, display_name, nsnop_url")
-    .eq("email", (user.email ?? "").toLowerCase())
+    .eq("email", email)
     .maybeSingle();
   if (!member) return "forbidden";
   return { supabase, userId: user.id, email: user.email ?? "", role: role as MemberRole, member: member as Member };

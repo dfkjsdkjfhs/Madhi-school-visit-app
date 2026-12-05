@@ -133,6 +133,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
           )}
           {step === 3 && visit && (
             <StepClassroom
+              visitId={visit.id}
               visitRef={visit.visit_ref}
               submissions={kobo}
               formUrl={koboFormUrl}

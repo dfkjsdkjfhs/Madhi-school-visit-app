@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { BrandMark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import type { AuthContext } from "@/lib/auth";
-
-const ROLE_LABEL = { admin: "Admin", resource_person: "Resource person", viewer: "Viewer" } as const;
 
 export function AppHeader({ ctx }: { ctx: AuthContext }) {
   return (
@@ -13,11 +12,11 @@ export function AppHeader({ ctx }: { ctx: AuthContext }) {
         <Link href="/" className="rounded-md focus-visible:outline-2">
           <BrandMark />
         </Link>
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="hidden min-w-0 text-right text-xs leading-tight sm:block">
-            <div className="truncate font-medium">{ctx.member.display_name ?? ctx.email}</div>
-            <div className="text-muted-foreground">{ROLE_LABEL[ctx.role]}</div>
-          </div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block">
+            {ctx.email}
+          </span>
+          <ThemeToggle />
           <form action="/auth/signout" method="post">
             <Button variant="ghost" size="icon" aria-label="Sign out" title="Sign out">
               <LogOut />

@@ -3,6 +3,8 @@ import "server-only";
 /** Server-only configuration. Never import this from client components. */
 export const serverEnv = {
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
+  /** Optional single-user lock: only this email is allowed to access the app. */
+  authorizedUserEmail: (process.env.AUTHORIZED_USER_EMAIL ?? "").trim().toLowerCase(),
   koboFormUrl: process.env.KOBO_FORM_URL ?? "",
   /** Enketo prefill path for the visit reference, e.g. /aBcDeF123/visit_ref */
   koboPrefillPath: process.env.KOBO_VISIT_REF_PREFILL_PATH ?? "",

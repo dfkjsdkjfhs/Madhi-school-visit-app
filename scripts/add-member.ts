@@ -21,7 +21,7 @@ const arg = (n: string) => {
 
 async function main() {
   const email = arg("--email")?.trim().toLowerCase();
-  const role = arg("--role") ?? "viewer";
+  const role = arg("--role") ?? "resource_person";
   if (!email || !["admin", "resource_person", "viewer"].includes(role)) {
     console.error("Usage: npm run member:add -- --email x@y --role admin|resource_person|viewer [--name N] [--nsnop-url URL] [--inactive]");
     process.exit(1);

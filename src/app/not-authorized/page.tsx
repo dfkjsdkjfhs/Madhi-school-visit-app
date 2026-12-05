@@ -13,10 +13,10 @@ export default async function NotAuthorizedPage() {
       <BrandMark className="text-lg" />
       <Card>
         <CardHeader>
-          <CardTitle>Access not set up</CardTitle>
+          <CardTitle>Access restricted</CardTitle>
           <CardDescription>
             {data.user?.email ? <>You are signed in as <strong>{data.user.email}</strong>, </> : "This account "}
-            but it is not registered as a Madi Foundation user. Ask a Foundation administrator to add it.
+            but this app is restricted to the authorized primary account. Please sign out and sign in with that email address.
           </CardDescription>
         </CardHeader>
         <CardContent>

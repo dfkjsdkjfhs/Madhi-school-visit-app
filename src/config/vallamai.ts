@@ -11,34 +11,32 @@ export type VallamaiConfig = {
 };
 
 /**
- * DEVELOPMENT FIXTURES — not Foundation copy.
- * Replace the labels with the Foundation-approved BRTE Vallamai and Teachers
- * Vallamai lists, keep item IDs stable once visits reference them, bump
- * `version`, and set `approved: true`.
+ * Foundation-approved BRTE Vallamai and Teachers Vallamai checklists.
+ * Keep item IDs stable once visits reference them.
  */
 export const VALLAMAI: VallamaiConfig = {
-  version: "dev-fixture-1",
-  approved: false,
+  version: "1",
+  approved: true,
   options: [
     {
       id: "brte",
       label: "BRTE Vallamai",
       items: [
-        { id: "brte.dev.01", label: "[Fixture] BRTE item 1" },
-        { id: "brte.dev.02", label: "[Fixture] BRTE item 2" },
-        { id: "brte.dev.03", label: "[Fixture] BRTE item 3" },
-        { id: "brte.dev.04", label: "[Fixture] BRTE item 4" },
+        { id: "brte.pre_observation_discuss", label: "Pre observation discuss" },
+        { id: "brte.classroom_observation", label: "Classroom observation" },
+        { id: "brte.post_observation_discuss", label: "Post observation discuss" },
+        { id: "brte.sharing_feedback_teacher", label: "Sharing the feedback with teacher" },
+        { id: "brte.on_spot_assessment", label: "On spot assessment" },
       ],
     },
     {
       id: "teachers",
       label: "Teachers Vallamai",
       items: [
-        { id: "teachers.dev.01", label: "[Fixture] Teachers item 1" },
-        { id: "teachers.dev.02", label: "[Fixture] Teachers item 2" },
-        { id: "teachers.dev.03", label: "[Fixture] Teachers item 3" },
-        { id: "teachers.dev.04", label: "[Fixture] Teachers item 4" },
-        { id: "teachers.dev.05", label: "[Fixture] Teachers item 5" },
+        { id: "teachers.assessment_all_students", label: "Assessment done for all students 1, 2 and 3" },
+        { id: "teachers.analysis_student_performance", label: "Analysis student performance" },
+        { id: "teachers.thulir_book_usages", label: "Thulir book usages" },
+        { id: "teachers.super_drills_usages", label: "Super drills usages" },
       ],
     },
   ],

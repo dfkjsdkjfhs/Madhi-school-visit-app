@@ -10,6 +10,7 @@ import type { KoboSummary } from "./types";
 const POLL_MS = 15000;
 
 export function StepClassroom({
+  visitId,
   visitRef,
   submissions,
   formUrl,
@@ -18,6 +19,7 @@ export function StepClassroom({
   editable,
   onRefresh,
 }: {
+  visitId: string;
   visitRef: string;
   submissions: KoboSummary[];
   formUrl: string;
@@ -27,6 +29,7 @@ export function StepClassroom({
   onRefresh: () => Promise<void>;
 }) {
   const [checking, setChecking] = useState(false);
+  const [confirming, setConfirming] = useState<"Individual visit" | "Support visit" | null>(null);
   const launchUrl = buildKoboLaunchUrl(formUrl, visitRef, prefillPath);
 
   async function check() {
@@ -35,6 +38,27 @@ export function StepClassroom({
       await onRefresh();
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function confirmManual(visitType: "Individual visit" | "Support visit") {
+    setConfirming(visitType);
+    try {
+      const res = await fetch(`/api/visits/${visitId}/classroom`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ visitType }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Could not confirm submission");
+      }
+      await onRefresh();
+      toast.success(`Classroom visit confirmed (${visitType})`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not confirm submission");
+    } finally {
+      setConfirming(null);
     }
   }
 
@@ -102,14 +126,43 @@ export function StepClassroom({
           </Button>
         </div>
         {submissions.length === 0 ? (
-          <div className="flex gap-3 rounded-lg bg-warning/12 p-3 text-sm">
-            <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <div>
-              <div className="font-medium">Pending</div>
-              <div className="text-muted-foreground">
-                Waiting for the submitted form to arrive from KoboToolbox. This updates automatically.
+          <div className="space-y-3">
+            <div className="flex gap-3 rounded-lg bg-warning/12 p-3 text-sm">
+              <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div>
+                <div className="font-medium">Pending</div>
+                <div className="text-muted-foreground">
+                  After submitting the form on KoboToolbox, confirm the visit type below to continue.
+                </div>
               </div>
             </div>
+            {editable && (
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="text-sm font-medium">I have submitted the Kobo form as:</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={confirming !== null}
+                    onClick={() => confirmManual("Individual visit")}
+                  >
+                    {confirming === "Individual visit" && <Loader2 className="animate-spin" aria-hidden />}
+                    Individual visit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={confirming !== null}
+                    onClick={() => confirmManual("Support visit")}
+                  >
+                    {confirming === "Support visit" && <Loader2 className="animate-spin" aria-hidden />}
+                    Support visit
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <ul className="space-y-2">
