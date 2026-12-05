@@ -5,7 +5,6 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { VallamaiConfig } from "@/config/vallamai";
-import type { NearbySchool } from "@/lib/data";
 import type { VisitRow } from "@/lib/types";
 import { STEPS, completedSteps, submissionIssues } from "@/lib/visits/steps";
 import { StepCheckIn } from "./step-checkin";
@@ -24,7 +23,6 @@ export type VisitFlowProps = {
   koboFormUrl: string;
   koboPrefillPath: string;
   vallamai: VallamaiConfig;
-  nearbySchools?: NearbySchool[];
 };
 
 /** Current URL with only the step parameter changed. */
@@ -34,7 +32,7 @@ function withStep(pathname: string, n: number) {
   return `${pathname}?${params.toString()}`;
 }
 
-export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai, nearbySchools = [] }: VisitFlowProps) {
+export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [visit, setVisit] = useState<VisitRow | null>(initial?.visit ?? null);
@@ -69,7 +67,6 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
       if (!visit && n !== 1) return;
       setStep(n);
       router.replace(withStep(pathname, n), { scroll: false });
-      window.scrollTo({ top: 0, behavior: "smooth" });
       if (visit && visit.status === "in_progress") {
         void fetch(`/api/visits/${visit.id}`, {
           method: "PATCH",
@@ -94,20 +91,10 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
         <h2 id="visit-heading" className="font-semibold">
           {visit?.status === "submitted" ? "Submitted visit" : visit ? "Current visit" : "Start a visit"}
         </h2>
-        {visit && <span className="font-mono text-xs text-muted-foreground">{visit.visit_ref}</span>}
       </div>
 
-      <StepProgress current={step} completed={completed} locked={(n) => !visit && n !== 1} onSelect={goTo} />
-
-      <div className="flex justify-between gap-2">
-        <Button variant="ghost" onClick={() => goTo(step - 1)} disabled={step === 1} className="h-11">
-          <ArrowLeft aria-hidden /> Back
-        </Button>
-        {step < 5 && (
-          <Button variant="secondary" onClick={() => goTo(step + 1)} disabled={!visit} className="h-11">
-            Next: {STEPS[step].short} <ArrowRight aria-hidden />
-          </Button>
-        )}
+      <div className="sticky top-14 z-10 -mx-4 border-b bg-background/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <StepProgress current={step} completed={completed} locked={(n) => !visit && n !== 1} onSelect={goTo} />
       </div>
 
       {loadError && (
@@ -169,7 +156,6 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
               visit={visit}
               issues={issues}
               editable={editable}
-              nearbySchools={nearbySchools}
               onVisit={(v) => {
                 setVisit(v);
                 if (v.status === "submitted") router.refresh();
@@ -179,6 +165,17 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
           )}
         </CardContent>
       </Card>
+
+      <div className="flex justify-between gap-2">
+        <Button variant="ghost" onClick={() => goTo(step - 1)} disabled={step === 1} className="h-11">
+          <ArrowLeft aria-hidden /> Back
+        </Button>
+        {step < 5 && (
+          <Button variant="secondary" onClick={() => goTo(step + 1)} disabled={!visit} className="h-11">
+            Next: {STEPS[step].short} <ArrowRight aria-hidden />
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

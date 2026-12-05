@@ -117,37 +117,94 @@ export async function getOpenVisit(db: Db, udise: string, userId: string): Promi
 export type NearbySchool = {
   udise: string;
   name: string;
-  distance_text: string | null;
-  map_url: string | null;
+  distanceKm: number;
+  mapUrl: string | null;
+  lat: number;
+  lng: number;
 };
 
-/** Returns up to 5 unsubmitted schools in the same cluster (ordered by distance). */
-export async function listNearbyRemainingSchools(
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Returns up to 5 unsubmitted schools nearest to the given GPS coordinates. */
+export async function listNearbySchoolsByGps(
   db: Db,
   currentUdise: string,
-  clusterId: string,
-  distanceKm: number | null,
+  lat: number,
+  lng: number,
+  limit = 5,
 ): Promise<NearbySchool[]> {
   const [schoolsRes, progressRes] = await Promise.all([
-    db
-      .from("schools")
-      .select("udise, name, distance_text, distance_km, map_url")
-      .eq("cluster_id", clusterId)
-      .neq("udise", currentUdise),
+    db.from("schools").select("udise, name, map_url, lat, lng").neq("udise", currentUdise),
     db.from("school_progress").select("udise, has_submitted"),
   ]);
-  const schools = check(schoolsRes, "nearby schools") as (NearbySchool & { distance_km: number | null })[];
+  const schools = check(schoolsRes, "nearby schools") as {
+    udise: string;
+    name: string;
+    map_url: string | null;
+    lat: number | null;
+    lng: number | null;
+  }[];
   const submitted = new Set(
     (check(progressRes, "progress") as { udise: string; has_submitted: boolean }[])
       .filter((p) => p.has_submitted)
       .map((p) => p.udise),
   );
-  const base = distanceKm ?? 0;
   return schools
-    .filter((s) => !submitted.has(s.udise))
-    .sort((a, b) => Math.abs((a.distance_km ?? base) - base) - Math.abs((b.distance_km ?? base) - base))
-    .slice(0, 5)
-    .map(({ udise, name, distance_text, map_url }) => ({ udise, name, distance_text, map_url }));
+    .filter((s): s is typeof s & { lat: number; lng: number } => !submitted.has(s.udise) && s.lat != null && s.lng != null)
+    .map((s) => ({
+      udise: s.udise,
+      name: s.name,
+      distanceKm: Math.round(haversineKm(lat, lng, s.lat, s.lng) * 10) / 10,
+      mapUrl: s.map_url,
+      lat: s.lat,
+      lng: s.lng,
+    }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, limit);
+}
+
+export type RecentVisit = {
+  id: string;
+  udise: string;
+  schoolName: string;
+  visitRef: string;
+  checkInAt: string;
+  checkOutAt: string | null;
+  submittedAt: string | null;
+};
+
+export async function listRecentSubmittedVisits(db: Db, limit = 50): Promise<RecentVisit[]> {
+  const res = await db
+    .from("visits")
+    .select("id, udise, visit_ref, check_in_at, check_out_at, submitted_at, schools(name)")
+    .eq("status", "submitted")
+    .order("submitted_at", { ascending: false })
+    .limit(limit);
+  const rows = check(res, "recent visits") as (VisitRow & {
+    schools: { name: string } | { name: string }[] | null;
+  })[];
+  return rows.map((v) => {
+    const rel = v.schools;
+    const schoolName = (Array.isArray(rel) ? rel[0]?.name : rel?.name) ?? v.udise;
+    return {
+      id: v.id,
+      udise: v.udise,
+      schoolName,
+      visitRef: v.visit_ref,
+      checkInAt: v.check_in_at,
+      checkOutAt: v.check_out_at,
+      submittedAt: v.submitted_at,
+    };
+  });
 }
 
 export async function listSchoolVisits(db: Db, udise: string): Promise<VisitRow[]> {

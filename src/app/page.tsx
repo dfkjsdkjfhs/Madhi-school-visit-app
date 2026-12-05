@@ -1,15 +1,17 @@
 import { AlertTriangle } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
-import { DirectoryTree } from "@/components/directory-tree";
-import { SummaryCards } from "@/components/summary-cards";
+import { DashboardClient } from "@/components/dashboard-client";
 import { requireMember } from "@/lib/auth";
-import { getDirectory } from "@/lib/data";
+import { getDirectory, listRecentSubmittedVisits } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const ctx = await requireMember();
-  const { tree, counts } = await getDirectory(ctx.supabase);
+  const [{ tree, counts }, recentVisits] = await Promise.all([
+    getDirectory(ctx.supabase),
+    listRecentSubmittedVisits(ctx.supabase),
+  ]);
 
   let unmatched = 0;
   if (ctx.role === "admin") {
@@ -23,9 +25,8 @@ export default async function DashboardPage() {
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-5">
         <div>
           <h1 className="text-xl font-semibold">School visits</h1>
-          <p className="text-sm text-muted-foreground">Counts are by school, so repeat visits are counted once.</p>
+          <p className="text-sm text-muted-foreground">Tap any card to filter schools, or switch to Recent visits for reports.</p>
         </div>
-        <SummaryCards counts={counts} />
         {unmatched > 0 && (
           <p role="status" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -33,10 +34,7 @@ export default async function DashboardPage() {
             kobo_submissions table (visit_id is empty).
           </p>
         )}
-        <section aria-labelledby="directory-heading" className="space-y-3">
-          <h2 id="directory-heading" className="font-semibold">Directory</h2>
-          <DirectoryTree tree={tree} />
-        </section>
+        <DashboardClient tree={tree} counts={counts} recentVisits={recentVisits} />
       </main>
     </>
   );

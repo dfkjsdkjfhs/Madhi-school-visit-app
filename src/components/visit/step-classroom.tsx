@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Copy, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { CheckCircle2, Clock, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buildKoboLaunchUrl } from "@/lib/kobo/payload";
@@ -78,34 +78,13 @@ export function StepClassroom({
     };
   }, [active, onRefresh]);
 
-  async function copyRef() {
-    try {
-      await navigator.clipboard.writeText(visitRef);
-      toast.success("Visit reference copied");
-    } catch {
-      toast.error("Copy failed. Type the reference shown instead.");
-    }
-  }
-
   return (
     <div className="space-y-5">
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">
           One form covers both <strong>Individual visit</strong> and <strong>Support visit</strong>; choose the visit type inside the
-          form. Responses are attached to this visit when the form is submitted.
+          form.
         </p>
-        <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/50 p-3">
-          <div>
-            <div className="text-xs text-muted-foreground">Visit reference</div>
-            <div className="font-mono text-lg font-semibold tracking-wider">{visitRef}</div>
-            <div className="text-xs text-muted-foreground">
-              {prefillPath ? "Filled into the form automatically. Do not change it." : "Enter this in the form's visit reference question."}
-            </div>
-          </div>
-          <Button variant="outline" size="icon" onClick={copyRef} aria-label="Copy visit reference">
-            <Copy aria-hidden />
-          </Button>
-        </div>
         {editable &&
           (launchUrl ? (
             <Button asChild className="h-12 w-full text-base">

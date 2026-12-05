@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, LogOut, MapPin, Send } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, LocateFixed, Loader2, LogOut, MapPin, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DownloadReportButton } from "@/components/download-report-button";
@@ -15,14 +15,12 @@ export function StepSubmit({
   visit,
   issues,
   editable,
-  nearbySchools = [],
   onVisit,
   goToStep,
 }: {
   visit: VisitRow;
   issues: SubmissionIssue[];
   editable: boolean;
-  nearbySchools?: NearbySchool[];
   onVisit: (v: VisitRow) => void;
   goToStep: (n: number) => void;
 }) {
@@ -30,7 +28,44 @@ export function StepSubmit({
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDownloadPrompt, setShowDownloadPrompt] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "denied" | "unavailable">("idle");
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearbySchools, setNearbySchools] = useState<NearbySchool[]>([]);
   const submitted = visit.status === "submitted";
+
+  const locateNearby = useCallback(() => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsStatus("unavailable");
+      return;
+    }
+    setGpsStatus("locating");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCoords({ lat, lng });
+        try {
+          const res = await apiJson<{ schools: NearbySchool[] }>(
+            `/api/schools/nearby?lat=${lat}&lng=${lng}&exclude=${encodeURIComponent(visit.udise)}`,
+          );
+          setNearbySchools(res.schools);
+          setGpsStatus("ready");
+        } catch {
+          setGpsStatus("unavailable");
+        }
+      },
+      () => {
+        setGpsStatus("denied");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  }, [visit.udise]);
+
+  useEffect(() => {
+    if (submitted && gpsStatus === "idle") {
+      locateNearby();
+    }
+  }, [submitted, gpsStatus, locateNearby]);
 
   async function checkOut() {
     setBusy("checkout");
@@ -113,34 +148,60 @@ export function StepSubmit({
             </div>
           </div>
 
-          {nearbySchools.length > 0 && (
-            <div className="space-y-2 rounded-lg border bg-card p-4">
-              <h3 className="text-sm font-semibold">Next nearby schools to visit</h3>
-              <ul className="space-y-2">
-                {nearbySchools.map((s) => (
-                  <li key={s.udise} className="flex items-center justify-between gap-2 rounded-md border p-2.5 text-sm">
-                    <Link href={`/schools/${s.udise}`} className="min-w-0 flex-1 hover:underline">
-                      <div className="truncate font-medium">{s.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {s.udise}
-                        {s.distance_text ? ` · ${s.distance_text} from starting point` : ""}
-                      </div>
-                    </Link>
-                    {s.map_url && (
-                      <a
-                        href={s.map_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs hover:bg-accent"
-                      >
-                        <MapPin className="size-3.5" aria-hidden /> Map
-                      </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
+          <div className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Next nearby schools (from your GPS location)</h3>
+              <Button type="button" variant="ghost" size="sm" onClick={locateNearby} disabled={gpsStatus === "locating"}>
+                <LocateFixed className="size-3.5" aria-hidden />
+                {gpsStatus === "locating" ? "Locating…" : "Refresh GPS"}
+              </Button>
             </div>
-          )}
+            {gpsStatus === "locating" && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden /> Finding schools nearest to your current location…
+              </p>
+            )}
+            {gpsStatus === "denied" && (
+              <p className="text-xs text-muted-foreground">
+                Location permission was denied. Enable GPS/location access in your browser and tap <strong>Refresh GPS</strong> to see nearby schools.
+              </p>
+            )}
+            {gpsStatus === "unavailable" && (
+              <p className="text-xs text-muted-foreground">Could not determine your GPS location right now.</p>
+            )}
+            {gpsStatus === "ready" && nearbySchools.length === 0 && (
+              <p className="text-xs text-muted-foreground">No remaining unvisited schools found.</p>
+            )}
+            {gpsStatus === "ready" && nearbySchools.length > 0 && (
+              <ul className="space-y-2">
+                {nearbySchools.map((s) => {
+                  const directionsUrl = coords
+                    ? `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&destination=${s.lat},${s.lng}`
+                    : s.mapUrl;
+                  return (
+                    <li key={s.udise} className="flex items-center justify-between gap-2 rounded-md border p-2.5 text-sm">
+                      <Link href={`/schools/${s.udise}`} className="min-w-0 flex-1 hover:underline">
+                        <div className="truncate font-medium">{s.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {s.udise} · {s.distanceKm} km away
+                        </div>
+                      </Link>
+                      {directionsUrl && (
+                        <a
+                          href={directionsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs hover:bg-accent"
+                        >
+                          <MapPin className="size-3.5" aria-hidden /> Map
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
       ) : (
         editable && (

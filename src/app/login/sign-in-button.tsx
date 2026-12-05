@@ -1,6 +1,5 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
 
 export function SignInButton({ next }: { next: string }) {
-  const router = useRouter();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,8 +28,7 @@ export function SignInButton({ next }: { next: string }) {
         setBusy(null);
         return;
       }
-      router.push(next);
-      router.refresh();
+      window.location.assign(next);
       return;
     }
 
@@ -47,8 +44,7 @@ export function SignInButton({ next }: { next: string }) {
       return;
     }
     if (data.session) {
-      router.push(next);
-      router.refresh();
+      window.location.assign(next);
       return;
     }
     setNotice("Check your email to confirm your account, then sign in.");

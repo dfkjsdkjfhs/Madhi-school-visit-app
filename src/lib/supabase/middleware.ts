@@ -13,6 +13,16 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(new URL("/setup", request.url));
   }
 
+  const hasAuthCookie = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+  if (!hasAuthCookie) {
+    if (isPublic) return NextResponse.next();
+    if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+    return NextResponse.redirect(url);
+  }
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
     cookies: {

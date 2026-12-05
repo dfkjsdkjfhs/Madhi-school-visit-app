@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/status-badge";
+import type { StatusFilter } from "@/components/summary-cards";
 import type { DirectorySchool, DirectoryTree as Tree } from "@/lib/data";
 
 type GroupMode = "cluster" | "brte";
@@ -73,13 +74,28 @@ function SchoolList({ schools }: { schools: DirectorySchool[] }) {
   );
 }
 
-export function DirectoryTree({ tree }: { tree: Tree }) {
+const FILTER_LABELS: Record<Exclude<StatusFilter, "all">, string> = {
+  completed: "Completed",
+  in_progress: "In progress",
+  remaining: "Remaining",
+};
+
+export function DirectoryTree({
+  tree,
+  statusFilter = "all",
+  onClearFilter,
+}: {
+  tree: Tree;
+  statusFilter?: StatusFilter;
+  onClearFilter?: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [groupBy, setGroupBy] = useState<GroupMode>("cluster");
   const q = query.trim().toLowerCase();
+  const hasFilter = statusFilter !== "all" || Boolean(q);
 
   const filtered = useMemo(() => {
-    if (!q) return tree;
+    if (!q && statusFilter === "all") return tree;
     return tree
       .map((d) => ({
         ...d,
@@ -89,20 +105,23 @@ export function DirectoryTree({ tree }: { tree: Tree }) {
             clusters: b.clusters
               .map((c) => ({
                 ...c,
-                schools: c.schools.filter(
-                  (s) =>
+                schools: c.schools.filter((s) => {
+                  if (statusFilter !== "all" && s.state !== statusFilter) return false;
+                  if (!q) return true;
+                  return (
                     s.name.toLowerCase().includes(q) ||
                     s.udise.includes(q) ||
                     c.name.toLowerCase().includes(q) ||
-                    (s.brte?.name.toLowerCase().includes(q) ?? false),
-                ),
+                    (s.brte?.name.toLowerCase().includes(q) ?? false)
+                  );
+                }),
               }))
               .filter((c) => c.schools.length),
           }))
           .filter((b) => b.clusters.length),
       }))
       .filter((d) => d.blocks.length);
-  }, [tree, q]);
+  }, [tree, q, statusFilter]);
 
   const total = tree.reduce((n, d) => n + d.blocks.reduce((m, b) => m + b.clusters.reduce((k, c) => k + c.schools.length, 0), 0), 0);
 
@@ -149,18 +168,34 @@ export function DirectoryTree({ tree }: { tree: Tree }) {
           </Button>
         </div>
       </div>
-      {filtered.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No schools match “{query}”.</p>}
+      {statusFilter !== "all" && (
+        <div className="flex items-center justify-between rounded-lg border bg-accent/50 px-3 py-2 text-xs">
+          <span>
+            Showing <strong>{FILTER_LABELS[statusFilter]}</strong> schools
+          </span>
+          {onClearFilter && (
+            <button type="button" onClick={onClearFilter} className="inline-flex items-center gap-1 font-medium hover:underline">
+              <X className="size-3.5" aria-hidden /> Clear
+            </button>
+          )}
+        </div>
+      )}
+      {filtered.length === 0 && (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          {q ? `No schools match “${query}”.` : `No ${FILTER_LABELS[statusFilter as Exclude<StatusFilter, "all">].toLowerCase()} schools.`}
+        </p>
+      )}
       <div className="rounded-xl border bg-card p-1">
         {filtered.map((d) => (
-          <Section key={d.id} title={d.name} level={0} defaultOpen forceOpen={Boolean(q)}>
+          <Section key={d.id} title={d.name} level={0} defaultOpen forceOpen={hasFilter}>
             {d.blocks.map((b) => {
               if (groupBy === "cluster") {
                 return (
-                  <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={Boolean(q)} meta={`${b.clusters.length} clusters`}>
+                  <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${b.clusters.length} clusters`}>
                     {b.clusters.map((c) => {
                       const done = c.schools.filter((s) => s.state === "completed").length;
                       return (
-                        <Section key={c.id} title={c.name} level={2} forceOpen={Boolean(q)} meta={`${done}/${c.schools.length} done`}>
+                        <Section key={c.id} title={c.name} level={2} forceOpen={hasFilter} meta={`${done}/${c.schools.length} done`}>
                           <SchoolList schools={c.schools} />
                         </Section>
                       );
@@ -182,7 +217,7 @@ export function DirectoryTree({ tree }: { tree: Tree }) {
               const groups = [...brteGroups.values()].sort((a, b) => a.name.localeCompare(b.name));
 
               return (
-                <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={Boolean(q)} meta={`${groups.length} BRTEs`}>
+                <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${groups.length} BRTEs`}>
                   {groups.map((g) => {
                     const done = g.schools.filter((s) => s.state === "completed").length;
                     return (
@@ -191,7 +226,7 @@ export function DirectoryTree({ tree }: { tree: Tree }) {
                         title={g.name}
                         level={2}
                         labelOverride="BRTE"
-                        forceOpen={Boolean(q)}
+                        forceOpen={hasFilter}
                         meta={`${done}/${g.schools.length} done`}
                       >
                         <SchoolList schools={g.schools} />

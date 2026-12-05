@@ -7,7 +7,7 @@ import { SchoolDetailsCard } from "@/components/school-details";
 import { VisitFlow } from "@/components/visit/visit-flow";
 import { VALLAMAI } from "@/config/vallamai";
 import { canRecord, requireMember } from "@/lib/auth";
-import { getSchool, getVisitAttachments, listNearbyRemainingSchools, listSchoolVisits, signPhotoUrls } from "@/lib/data";
+import { getSchool, getVisitAttachments, listSchoolVisits, signPhotoUrls } from "@/lib/data";
 import { humanizeVisitType } from "@/lib/kobo/payload";
 import { serverEnv } from "@/lib/server-env";
 import { durationMs, formatDuration, formatIST } from "@/lib/visits/time";
@@ -39,13 +39,8 @@ export default async function SchoolPage({
     Number.isInteger(requested) && requested >= 1 && requested <= 5 ? requested : open?.current_step ?? 1;
 
   let initial: VisitState | null = null;
-  let nearbySchools: Awaited<ReturnType<typeof listNearbyRemainingSchools>> = [];
   if (open) {
-    const [{ photos, kobo }, nearby] = await Promise.all([
-      getVisitAttachments(ctx.supabase, open.id),
-      listNearbyRemainingSchools(ctx.supabase, udise, school.cluster.id, school.distance_km),
-    ]);
-    nearbySchools = nearby;
+    const { photos, kobo } = await getVisitAttachments(ctx.supabase, open.id);
     const previews = initialStep === 2 ? await signPhotoUrls(ctx.supabase, photos) : {};
     initial = {
       visit: open,
@@ -81,7 +76,6 @@ export default async function SchoolPage({
             koboFormUrl={serverEnv.koboFormUrl}
             koboPrefillPath={serverEnv.koboPrefillPath}
             vallamai={VALLAMAI}
-            nearbySchools={nearbySchools}
           />
         ) : (
           <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
@@ -106,7 +100,7 @@ export default async function SchoolPage({
                       {formatIST(v.check_in_at)} <ChevronRight className="size-4" aria-hidden />
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {v.visit_ref} · {formatDuration(durationMs(v.check_in_at, v.check_out_at))}
+                      {formatDuration(durationMs(v.check_in_at, v.check_out_at))}
                     </div>
                   </Link>
                   <DownloadReportButton visitId={v.id} size="sm" />
