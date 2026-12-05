@@ -66,7 +66,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
     (n: number) => {
       if (!visit && n !== 1) return;
       setStep(n);
-      router.replace(withStep(pathname, n), { scroll: false });
+      window.history.replaceState(null, "", withStep(pathname, n));
       if (visit && visit.status === "in_progress") {
         void fetch(`/api/visits/${visit.id}`, {
           method: "PATCH",
@@ -75,12 +75,12 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
         }).catch(() => {});
       }
     },
-    [visit, pathname, router],
+    [visit, pathname],
   );
 
   // Keep the URL in sync on first load so a refresh returns to the same step.
   useEffect(() => {
-    if (visit) router.replace(withStep(pathname, step), { scroll: false });
+    if (visit) window.history.replaceState(null, "", withStep(pathname, step));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = STEPS[step - 1].title;
@@ -93,7 +93,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
         </h2>
       </div>
 
-      <div className="sticky top-14 z-10 -mx-4 border-b bg-background/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="sticky top-14 z-20 -mx-4 border-b bg-background/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <StepProgress current={step} completed={completed} locked={(n) => !visit && n !== 1} onSelect={goTo} />
       </div>
 
@@ -103,7 +103,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
         </p>
       )}
 
-      <Card>
+      <Card className="min-h-[340px]">
         <CardHeader className="pb-0">
           <CardTitle className="text-base">
             {step}. {title}

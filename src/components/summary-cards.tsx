@@ -1,7 +1,7 @@
 import { CheckCircle2, CircleDashed, Clock, School } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type StatusFilter = "all" | "completed" | "in_progress" | "remaining";
+export type StatusFilter = "all" | "completed" | "in_progress" | "not_started";
 type Counts = { total: number; completed: number; inProgress: number; remaining: number };
 
 export function SummaryCards({
@@ -17,7 +17,7 @@ export function SummaryCards({
     { key: "all", label: "Total schools", value: counts.total, Icon: School, tone: "text-primary" },
     { key: "completed", label: "Completed", value: counts.completed, Icon: CheckCircle2, tone: "text-success" },
     { key: "in_progress", label: "In progress", value: counts.inProgress, Icon: Clock, tone: "text-warning" },
-    { key: "remaining", label: "Remaining", value: counts.remaining, Icon: CircleDashed, tone: "text-muted-foreground" },
+    { key: "not_started", label: "Remaining", value: counts.remaining, Icon: CircleDashed, tone: "text-muted-foreground" },
   ];
   const pct = counts.total ? Math.round((counts.completed / counts.total) * 100) : 0;
   return (

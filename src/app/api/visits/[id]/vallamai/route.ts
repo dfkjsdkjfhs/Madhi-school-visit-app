@@ -10,7 +10,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (!uuid.safeParse(id).success) return jsonError("Invalid visit id", 400);
   const ctx = await requireMemberApi({ record: true });
   if (ctx instanceof NextResponse) return ctx;
-  const body = await readJson(req, z.object({ option: z.enum(["brte", "teachers"]), itemIds: z.array(z.string()).max(200) }));
+  const body = await readJson(req, z.object({ option: z.enum(["brte", "teachers", "both"]), itemIds: z.array(z.string()).max(200) }));
   if ("response" in body) return body.response;
 
   const valid = validateVallamaiSelection(body.data.option, body.data.itemIds);

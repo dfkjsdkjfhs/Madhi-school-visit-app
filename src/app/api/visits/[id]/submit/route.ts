@@ -26,7 +26,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const option = getVallamaiOption(bundle.visit.vallamai_option);
   const selected = new Set(bundle.visit.vallamai_item_ids);
   const snapshot: SubmissionSnapshot = {
-    recordedBy: ctx.member.display_name ? `${ctx.member.display_name} (${ctx.email})` : ctx.email,
+    recordedBy: "Senior Resource Person",
     school: snapshotSchool(school),
     vallamai: {
       optionLabel: option?.label ?? null,

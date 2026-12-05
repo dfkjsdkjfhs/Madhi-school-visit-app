@@ -48,7 +48,7 @@ export function StepSubmit({
           const res = await apiJson<{ schools: NearbySchool[] }>(
             `/api/schools/nearby?lat=${lat}&lng=${lng}&exclude=${encodeURIComponent(visit.udise)}`,
           );
-          setNearbySchools(res.schools);
+          setNearbySchools(res.schools.filter((s) => s.udise !== visit.udise));
           setGpsStatus("ready");
         } catch {
           setGpsStatus("unavailable");
@@ -129,8 +129,11 @@ export function StepSubmit({
         <div className="space-y-4">
           <div className="space-y-3 rounded-lg border border-success/40 bg-success/10 p-4">
             <div className="flex items-center gap-2 font-medium text-success">
-              <CheckCircle2 className="size-5" aria-hidden /> Visit submitted {formatIST(visit.submitted_at)}
+              <CheckCircle2 className="size-5" aria-hidden /> Visit report submitted successfully.
             </div>
+            <p className="text-xs text-muted-foreground">
+              Submitted on {formatIST(visit.submitted_at)}
+            </p>
             {showDownloadPrompt && (
               <p className="rounded-md bg-background/80 px-3 py-2 text-sm font-medium">
                 Ready to download: your school visit package (PDF + original photos) is inside one folder named{" "}

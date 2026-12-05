@@ -162,7 +162,7 @@ class PdfWriter {
 
 export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.setTitle(`School visit report ${data.school.udise} ${data.visit.ref}`);
+  doc.setTitle(`School visit report ${data.school.udise}`);
   doc.setAuthor("Madi Foundation");
   doc.setCreationDate(new Date(data.generatedAt));
   const w = new PdfWriter(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
@@ -170,7 +170,7 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   w.text("Madi Foundation", { size: 10, bold: true, color: [0.05, 0.35, 0.32] });
   w.text("School Visit Report", { size: 20, bold: true, gap: 2 });
   w.text(data.school.name, { size: 12, gap: 2 });
-  w.text(`Visit reference ${data.visit.ref} · Generated ${formatIST(data.generatedAt)}`, { size: 9, color: [0.4, 0.45, 0.48] });
+  w.text(`Submitted on: ${formatIST(data.visit.submittedAt ?? data.generatedAt)}`, { size: 9, color: [0.4, 0.45, 0.48] });
 
   w.heading("School");
   w.field("School name", data.school.name);
@@ -180,8 +180,6 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   w.field("Cluster", data.school.cluster);
   w.field("Location", data.school.locationLabel);
   w.field("Distance", data.school.distanceText);
-  w.field("Map link", data.school.mapUrl);
-  w.field("Profile link", data.school.profileUrl);
   w.field("Mapped BRTE", data.school.brte ? `${data.school.brte.name}${data.school.brte.phone ? ` (${data.school.brte.phone})` : ""}` : null);
   w.field("Head master", data.school.hm.name ? `${data.school.hm.name}${data.school.hm.phone ? ` (${data.school.hm.phone})` : ""}` : null);
   w.field(
@@ -190,44 +188,36 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   );
 
   w.heading("Visit");
-  w.field("Recorded by", data.visit.recordedBy);
+  w.field("Recorded by", "Senior Resource Person");
   w.field("Check-in", formatIST(data.visit.checkInAt));
   w.field("Check-out", formatIST(data.visit.checkOutAt));
   w.field("Duration", formatDuration(durationMs(data.visit.checkInAt, data.visit.checkOutAt)));
-  w.field("Submitted", formatIST(data.visit.submittedAt));
+  w.field("Submitted on", formatIST(data.visit.submittedAt));
 
-  w.heading(`Photos (${data.photos.length})`);
-  if (data.photos.length === 0) w.text("No photos.");
-  else w.text(`Original photos are included in the photos/ folder of this package: ${data.photos.map((p) => p.fileName).join(", ")}`);
+  w.heading("Photos");
+  w.text(`Photos uploaded: ${data.photos.length}`);
 
   w.heading("Classroom visit");
   if (data.classroom.length === 0) w.text("No classroom visit responses were received.");
   data.classroom.forEach((c, i) => {
     w.text(`Response ${i + 1}: ${c.visitType}`, { bold: true, size: 11 });
-    w.text(`Kobo submission ${c.submissionId} · submitted ${formatIST(c.submittedAt)}`, { size: 9, color: [0.4, 0.45, 0.48], gap: 2 });
-    for (const e of c.entries) w.field(e.question, e.answer);
+    const entries = c.entries.filter(
+      (e) => !/^(source|note|visit.?ref|visit.?type)$/i.test(e.question.trim()) && !/manual_confirmation|submitted on kobotoolbox/i.test(e.answer),
+    );
+    for (const e of entries) w.field(e.question, e.answer);
     w.y -= 6;
   });
 
   w.heading("Vallamai");
   w.field("Option", data.vallamai.optionLabel);
-  w.field("Checklist version", `${data.vallamai.listVersion ?? "—"}${data.vallamai.approvedList ? "" : " (development list, not Foundation-approved)"}`);
   for (const item of data.vallamai.items) {
     w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
-  }
-
-  if (w.replacedText) {
-    w.heading("Note");
-    w.text(
-      "Some text uses characters this PDF font cannot show (for example Tamil) and appears as \"?\". The exact responses are in classroom-responses.json in this package.",
-      { size: 9 },
-    );
   }
 
   const pages = doc.getPages();
   const footerFont = await doc.embedFont(StandardFonts.Helvetica);
   pages.forEach((p, i) =>
-    p.drawText(`${data.school.udise} · ${data.visit.ref} · page ${i + 1} of ${pages.length}`, {
+    p.drawText(`Page ${i + 1} of ${pages.length}`, {
       x: 48, y: 24, size: 8, font: footerFont, color: rgb(0.5, 0.55, 0.58),
     }),
   );

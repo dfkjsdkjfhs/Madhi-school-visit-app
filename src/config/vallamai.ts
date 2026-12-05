@@ -1,7 +1,7 @@
 import type { VallamaiOptionId } from "@/lib/types";
 
 export type VallamaiItem = { id: string; label: string };
-export type VallamaiOption = { id: VallamaiOptionId; label: string; items: VallamaiItem[] };
+export type VallamaiOption = { id: "brte" | "teachers"; label: string; items: VallamaiItem[] };
 export type VallamaiConfig = {
   /** Stored with each visit so reports show which list was used. */
   version: string;
@@ -43,18 +43,24 @@ export const VALLAMAI: VallamaiConfig = {
 };
 
 export function getVallamaiOption(id: string | null | undefined, config = VALLAMAI) {
+  if (id === "both") {
+    return {
+      id: "both" as const,
+      label: config.options.map((o) => o.label).join(" & "),
+      items: config.options.flatMap((o) => o.items),
+    };
+  }
   return config.options.find((o) => o.id === id) ?? null;
 }
 
 /**
- * Validates a selection against the configured list. Items from another option
- * are rejected, so only the final choice's selections are ever saved.
+ * Validates a selection against the configured list (single option or both).
  */
 export function validateVallamaiSelection(
   optionId: string,
   itemIds: string[],
   config = VALLAMAI,
-): { ok: true; option: VallamaiOption; itemIds: string[] } | { ok: false; error: string } {
+): { ok: true; option: { id: VallamaiOptionId; label: string; items: VallamaiItem[] }; itemIds: string[] } | { ok: false; error: string } {
   const option = getVallamaiOption(optionId, config);
   if (!option) return { ok: false, error: "Unknown Vallamai option" };
   const allowed = new Set(option.items.map((i) => i.id));

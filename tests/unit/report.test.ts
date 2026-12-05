@@ -34,7 +34,7 @@ describe("report package", () => {
   it("builds a readable PDF", async () => {
     const pdf = await PDFDocument.load(await buildReportPdf(data));
     expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1);
-    expect(pdf.getTitle()).toBe("School visit report 33072200101 MV-1A2B3C4D");
+    expect(pdf.getTitle()).toBe("School visit report 33072200101");
   });
 
   it("zips the PDF, original photos byte-for-byte, and raw responses under SchoolName_YYYY-MM-DD", async () => {

@@ -207,6 +207,89 @@ export async function listRecentSubmittedVisits(db: Db, limit = 50): Promise<Rec
   });
 }
 
+export type AnalyticsSchool = {
+  udise: string;
+  name: string;
+  category: string;
+  clusterId: string;
+  clusterName: string;
+  brteId: string;
+  brteName: string;
+  state: SchoolVisitState;
+};
+
+export type AnalyticsVisit = {
+  id: string;
+  udise: string;
+  checkInAt: string;
+  checkOutAt: string | null;
+  submittedAt: string | null;
+  vallamaiOption: string | null;
+  visitTypes: string[];
+};
+
+export async function getAnalyticsData(db: Db): Promise<{ schools: AnalyticsSchool[]; visits: AnalyticsVisit[] }> {
+  const [clustersRes, brtesRes, schoolsRes, progressRes, visitsRes, koboRes] = await Promise.all([
+    db.from("clusters").select("id, name"),
+    db.from("brtes").select("id, name"),
+    db.from("schools").select("udise, name, category, cluster_id, brte_id"),
+    db.from("school_progress").select("udise, has_started, has_submitted"),
+    db.from("visits").select("id, udise, status, check_in_at, check_out_at, submitted_at, vallamai_option").eq("status", "submitted"),
+    db.from("kobo_submissions").select("visit_id, visit_type"),
+  ]);
+
+  const clusters = new Map((check(clustersRes, "clusters") as { id: string; name: string }[]).map((c) => [c.id, c.name]));
+  const brtes = new Map((check(brtesRes, "brtes") as { id: string; name: string }[]).map((b) => [b.id, b.name]));
+  const progress = new Map((check(progressRes, "progress") as ProgressRow[]).map((p) => [p.udise, p]));
+  const schoolsRaw = check(schoolsRes, "schools") as {
+    udise: string;
+    name: string;
+    category: string | null;
+    cluster_id: string;
+    brte_id: string | null;
+  }[];
+  const visitsRaw = check(visitsRes, "visits") as {
+    id: string;
+    udise: string;
+    check_in_at: string;
+    check_out_at: string | null;
+    submitted_at: string | null;
+    vallamai_option: string | null;
+  }[];
+  const koboRaw = check(koboRes, "kobo") as { visit_id: string | null; visit_type: string | null }[];
+
+  const koboByVisit = new Map<string, string[]>();
+  for (const k of koboRaw) {
+    if (!k.visit_id || !k.visit_type) continue;
+    const arr = koboByVisit.get(k.visit_id) ?? [];
+    arr.push(k.visit_type);
+    koboByVisit.set(k.visit_id, arr);
+  }
+
+  const schools: AnalyticsSchool[] = schoolsRaw.map((s) => ({
+    udise: s.udise,
+    name: s.name,
+    category: s.category?.trim() || "Uncategorized",
+    clusterId: s.cluster_id,
+    clusterName: clusters.get(s.cluster_id) ?? s.cluster_id,
+    brteId: s.brte_id ?? "unassigned",
+    brteName: s.brte_id ? brtes.get(s.brte_id) ?? "Unassigned" : "Unassigned",
+    state: schoolState(progress.get(s.udise)),
+  }));
+
+  const visits: AnalyticsVisit[] = visitsRaw.map((v) => ({
+    id: v.id,
+    udise: v.udise,
+    checkInAt: v.check_in_at,
+    checkOutAt: v.check_out_at,
+    submittedAt: v.submitted_at,
+    vallamaiOption: v.vallamai_option,
+    visitTypes: koboByVisit.get(v.id) ?? [],
+  }));
+
+  return { schools, visits };
+}
+
 export async function listSchoolVisits(db: Db, udise: string): Promise<VisitRow[]> {
   const res = await db.from("visits").select("*").eq("udise", udise).order("check_in_at", { ascending: false });
   return check(res, "visits") as VisitRow[];

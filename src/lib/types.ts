@@ -36,7 +36,7 @@ export type TeacherRow = {
 export type BrteRow = { id: string; name: string; phone: string };
 
 export type VisitStatus = "in_progress" | "submitted";
-export type VallamaiOptionId = "brte" | "teachers";
+export type VallamaiOptionId = "brte" | "teachers" | "both";
 
 export type VisitRow = {
   id: string;

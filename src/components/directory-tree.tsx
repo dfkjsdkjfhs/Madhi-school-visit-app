@@ -77,7 +77,7 @@ function SchoolList({ schools }: { schools: DirectorySchool[] }) {
 const FILTER_LABELS: Record<Exclude<StatusFilter, "all">, string> = {
   completed: "Completed",
   in_progress: "In progress",
-  remaining: "Remaining",
+  not_started: "Remaining",
 };
 
 export function DirectoryTree({
