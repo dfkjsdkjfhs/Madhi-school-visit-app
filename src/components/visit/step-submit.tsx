@@ -1,0 +1,147 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, LogOut, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { DownloadReportButton } from "@/components/download-report-button";
+import { ApiError, apiJson } from "@/lib/photos/upload";
+import type { VisitRow } from "@/lib/types";
+import { STEPS, type SubmissionIssue } from "@/lib/visits/steps";
+import { durationMs, formatDuration, formatIST } from "@/lib/visits/time";
+
+export function StepSubmit({
+  visit,
+  issues,
+  editable,
+  onVisit,
+  goToStep,
+}: {
+  visit: VisitRow;
+  issues: SubmissionIssue[];
+  editable: boolean;
+  onVisit: (v: VisitRow) => void;
+  goToStep: (n: number) => void;
+}) {
+  const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
+  const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const submitted = visit.status === "submitted";
+
+  async function checkOut() {
+    setBusy("checkout");
+    setError(null);
+    try {
+      const { visit: v } = await apiJson<{ visit: VisitRow }>(`/api/visits/${visit.id}/checkout`, { method: "POST" });
+      onVisit(v);
+      toast.success(`Checked out at ${formatIST(v.check_out_at)}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Check-out failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function submit() {
+    setBusy("submit");
+    setError(null);
+    setServerIssues(null);
+    try {
+      const { visit: v } = await apiJson<{ visit: VisitRow }>(`/api/visits/${visit.id}/submit`, { method: "POST" });
+      onVisit(v);
+      toast.success("Visit submitted");
+    } catch (e) {
+      if (e instanceof ApiError && Array.isArray(e.body?.issues)) setServerIssues(e.body.issues as SubmissionIssue[]);
+      else setError(e instanceof Error ? e.message : "Submission failed. Your progress is saved.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const shownIssues = serverIssues ?? issues.filter((i) => i.step !== 5);
+  const duration = formatDuration(durationMs(visit.check_in_at, visit.check_out_at));
+
+  return (
+    <div className="space-y-5">
+      <dl className="grid grid-cols-1 gap-2 rounded-lg border p-3 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-muted-foreground">Check-in</dt>
+          <dd className="font-medium">{formatIST(visit.check_in_at)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Check-out</dt>
+          <dd className="font-medium">{formatIST(visit.check_out_at)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Time at school</dt>
+          <dd className="font-medium">{duration}</dd>
+        </div>
+      </dl>
+
+      {!visit.check_out_at && editable && (
+        <Button className="h-12 w-full text-base" variant="outline" onClick={checkOut} disabled={busy !== null}>
+          {busy === "checkout" ? <Loader2 className="animate-spin" aria-hidden /> : <LogOut aria-hidden />}
+          Check out
+        </Button>
+      )}
+
+      {submitted ? (
+        <div className="space-y-3 rounded-lg bg-success/10 p-4">
+          <div className="flex items-center gap-2 font-medium text-success">
+            <CheckCircle2 className="size-5" aria-hidden /> Visit submitted {formatIST(visit.submitted_at)}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            The report package (PDF and original photos) is built from the saved visit and can be downloaded again later.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <DownloadReportButton visitId={visit.id} className="h-11" />
+            <Button asChild variant="outline" className="h-11">
+              <Link href="/">Back to dashboard</Link>
+            </Button>
+          </div>
+        </div>
+      ) : (
+        editable && (
+          <>
+            {shownIssues.length > 0 && (
+              <div role="alert" className="space-y-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
+                <div className="font-medium">Before submitting:</div>
+                <ul className="space-y-1.5">
+                  {shownIssues.map((i) => (
+                    <li key={`${i.step}-${i.message}`} className="flex items-start justify-between gap-2">
+                      <span className="flex gap-1.5">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        <span>
+                          <span className="font-medium">Step {i.step} ({STEPS[i.step - 1].short}):</span> {i.message}
+                        </span>
+                      </span>
+                      {i.step !== 5 && (
+                        <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => goToStep(i.step)}>
+                          Go
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <Button
+              className="h-12 w-full text-base"
+              onClick={submit}
+              disabled={busy !== null || !visit.check_out_at}
+            >
+              {busy === "submit" ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}
+              Submit visit
+            </Button>
+            {!visit.check_out_at && <p className="text-center text-xs text-muted-foreground">Check out first to submit.</p>}
+          </>
+        )
+      )}
+      {error && (
+        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

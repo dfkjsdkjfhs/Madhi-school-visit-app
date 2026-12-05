@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Source workbook contains personal contact details and student data; keep it out of git.
+/data/*.xlsx
+!.env.example
