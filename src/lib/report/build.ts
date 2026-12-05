@@ -234,18 +234,30 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   return doc.save();
 }
 
-export function reportFileName(udise: string, checkInAt: string, ref: string) {
-  return `visit-${udise}-${istDate(checkInAt)}-${ref}.zip`;
+export function reportFolderName(schoolName: string, dateIso: string) {
+  const safeName = schoolName
+    .trim()
+    .replace(/[/\\?%*:|"<>]/g, "")
+    .replace(/\s+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `${safeName || "School"}_${istDate(dateIso)}`;
 }
 
-/** ZIP: report.pdf + photos/ (original files) + classroom-responses.json. */
+export function reportFileName(schoolName: string, dateIso: string) {
+  return `${reportFolderName(schoolName, dateIso)}.zip`;
+}
+
+/** ZIP: <SchoolName_YYYY-MM-DD>/ (report.pdf + photos/ + classroom-responses.json). */
 export async function buildReportZip(data: ReportData): Promise<Uint8Array> {
   const zip = new JSZip();
   const fixedDate = new Date(data.generatedAt);
-  zip.file("report.pdf", await buildReportPdf(data), { date: fixedDate });
-  const photos = zip.folder("photos")!;
+  const rootName = reportFolderName(data.school.name, data.visit.submittedAt ?? data.visit.checkInAt);
+  const root = zip.folder(rootName)!;
+  root.file("report.pdf", await buildReportPdf(data), { date: fixedDate });
+  const photos = root.folder("photos")!;
   for (const p of data.photos) photos.file(p.fileName, p.bytes, { date: fixedDate, binary: true });
-  zip.file(
+  root.file(
     "classroom-responses.json",
     JSON.stringify(data.classroom.map((c) => ({ submissionId: c.submissionId, visitType: c.visitType, submittedAt: c.submittedAt, responses: c.raw })), null, 2),
     { date: fixedDate },

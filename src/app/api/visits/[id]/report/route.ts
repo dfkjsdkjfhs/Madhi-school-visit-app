@@ -3,6 +3,7 @@ import { jsonError, uuid } from "@/lib/api";
 import { requireMemberApi } from "@/lib/auth";
 import { buildReportZip, reportFileName } from "@/lib/report/build";
 import { loadReportData } from "@/lib/report/load";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 60;
 
@@ -19,13 +20,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (ctx instanceof NextResponse) return ctx;
 
   const { data: visit, error } = await ctx.supabase
-    .from("visits").select("id, udise, visit_ref, check_in_at, status").eq("id", id).maybeSingle();
+    .from("visits")
+    .select("id, udise, visit_ref, check_in_at, submitted_at, status, schools(name)")
+    .eq("id", id)
+    .maybeSingle();
   if (error) return jsonError(error.message, 500);
   if (!visit) return jsonError("Visit not found", 404);
   if (visit.status !== "submitted") return jsonError("The report is available after the visit is submitted", 409);
 
+  const schoolRel = visit.schools as unknown as { name: string } | { name: string }[] | null;
+  const schoolName = (Array.isArray(schoolRel) ? schoolRel[0]?.name : schoolRel?.name) ?? visit.udise;
   const path = `${id}/report.zip`;
-  const fileName = reportFileName(visit.udise, visit.check_in_at, visit.visit_ref);
+  const fileName = reportFileName(schoolName, visit.submitted_at ?? visit.check_in_at);
   const bucket = ctx.supabase.storage.from("visit-reports");
 
   let signed = await bucket.createSignedUrl(path, 300, { download: fileName });
@@ -45,6 +51,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     signed = await bucket.createSignedUrl(path, 300, { download: fileName });
     if (signed.error) return jsonError(`Could not create a download link: ${signed.error.message}`, 502);
   }
+
+  // Record the first download timestamp to start the 7-day retention window.
+  await createAdminClient()
+    .rpc("mark_report_downloaded", { p_visit: id })
+    .then(
+      () => {},
+      () => {},
+    );
 
   if (new URL(req.url).searchParams.get("format") === "json") {
     return NextResponse.json({ url: signed.data.signedUrl, fileName });

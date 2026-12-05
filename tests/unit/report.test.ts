@@ -37,14 +37,20 @@ describe("report package", () => {
     expect(pdf.getTitle()).toBe("School visit report 33072200101 MV-1A2B3C4D");
   });
 
-  it("zips the PDF, original photos byte-for-byte, and raw responses", async () => {
+  it("zips the PDF, original photos byte-for-byte, and raw responses under SchoolName_YYYY-MM-DD", async () => {
     const zip = await JSZip.loadAsync(await buildReportZip(data));
+    const folder = "PANCHAYAT_UNION_PRIMARY_SCHOOL_A.KURUMBUR_2026-12-04";
     const names = Object.keys(zip.files).filter((n) => !zip.files[n].dir).sort();
-    expect(names).toEqual(["classroom-responses.json", "photos/01-classroom.jpg", "photos/02-library.jpg", "report.pdf"]);
-    expect(await zip.file("photos/01-classroom.jpg")!.async("uint8array")).toEqual(jpeg);
-    const raw = JSON.parse(await zip.file("classroom-responses.json")!.async("string"));
+    expect(names).toEqual([
+      `${folder}/classroom-responses.json`,
+      `${folder}/photos/01-classroom.jpg`,
+      `${folder}/photos/02-library.jpg`,
+      `${folder}/report.pdf`,
+    ]);
+    expect(await zip.file(`${folder}/photos/01-classroom.jpg`)!.async("uint8array")).toEqual(jpeg);
+    const raw = JSON.parse(await zip.file(`${folder}/classroom-responses.json`)!.async("string"));
     expect(raw[0]).toMatchObject({ submissionId: "4411", visitType: "Individual", responses: { notes: "வாசிப்பு நன்று — good reading" } });
-    const pdfBytes = await zip.file("report.pdf")!.async("uint8array");
+    const pdfBytes = await zip.file(`${folder}/report.pdf`)!.async("uint8array");
     expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe("%PDF-");
   });
 
@@ -53,7 +59,7 @@ describe("report package", () => {
     writeFileSync(process.env.SAMPLE_PDF_OUT!, await buildReportPdf(data));
   });
 
-  it("names the file by school, India date and reference", () => {
-    expect(reportFileName("33072200101", "2026-12-04T20:00:00Z", "MV-1A2B3C4D")).toBe("visit-33072200101-2026-12-05-MV-1A2B3C4D.zip");
+  it("names the file by school name and India date", () => {
+    expect(reportFileName("PUPS A. Kurumbur", "2026-12-04T20:00:00Z")).toBe("PUPS_A._Kurumbur_2026-12-05.zip");
   });
 });

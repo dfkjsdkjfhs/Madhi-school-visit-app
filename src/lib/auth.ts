@@ -27,14 +27,15 @@ export async function getAuthContext(): Promise<AuthContext | null | "forbidden"
   if (serverEnv.authorizedUserEmail && email !== serverEnv.authorizedUserEmail) {
     return "forbidden";
   }
-  const { data: role } = await supabase.rpc("current_member_role");
-  if (!role) return "forbidden";
-  const { data: member } = await supabase
-    .from("members")
-    .select("email, role, display_name, nsnop_url")
-    .eq("email", email)
-    .maybeSingle();
-  if (!member) return "forbidden";
+  const [{ data: role }, { data: member }] = await Promise.all([
+    supabase.rpc("current_member_role"),
+    supabase
+      .from("members")
+      .select("email, role, display_name, nsnop_url")
+      .eq("email", email)
+      .maybeSingle(),
+  ]);
+  if (!role || !member) return "forbidden";
   return { supabase, userId: user.id, email: user.email ?? "", role: role as MemberRole, member: member as Member };
 }
 

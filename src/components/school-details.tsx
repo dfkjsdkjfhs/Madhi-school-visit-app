@@ -1,4 +1,4 @@
-import { ExternalLink, MapPin, Phone } from "lucide-react";
+import { MapPin, Phone } from "lucide-react";
 import type { SchoolDetails } from "@/lib/data";
 
 function Tel({ phone }: { phone: string | null }) {
@@ -35,7 +35,7 @@ export function SchoolDetailsCard({ school }: { school: SchoolDetails }) {
           <dd>{school.location_label ?? "—"}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Distance</dt>
+          <dt className="text-xs text-muted-foreground">Distance (from starting point)</dt>
           <dd>{school.distance_text ?? "—"}</dd>
         </div>
         <div className="col-span-2">
@@ -78,18 +78,13 @@ export function SchoolDetailsCard({ school }: { school: SchoolDetails }) {
           </dd>
         </div>
       </dl>
-      <div className="flex flex-wrap gap-2">
-        {school.map_url && (
+      {school.map_url && (
+        <div className="flex flex-wrap gap-2">
           <a href={school.map_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm hover:bg-accent">
             <MapPin className="size-4" aria-hidden /> Map
           </a>
-        )}
-        {school.profile_url && (
-          <a href={school.profile_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm hover:bg-accent">
-            <ExternalLink className="size-4" aria-hidden /> School profile
-          </a>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

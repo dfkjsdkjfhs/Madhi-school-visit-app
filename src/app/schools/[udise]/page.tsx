@@ -7,7 +7,7 @@ import { SchoolDetailsCard } from "@/components/school-details";
 import { VisitFlow } from "@/components/visit/visit-flow";
 import { VALLAMAI } from "@/config/vallamai";
 import { canRecord, requireMember } from "@/lib/auth";
-import { getOpenVisit, getSchool, getVisitBundle, listSchoolVisits, signPhotoUrls } from "@/lib/data";
+import { getSchool, getVisitAttachments, listNearbyRemainingSchools, listSchoolVisits, signPhotoUrls } from "@/lib/data";
 import { humanizeVisitType } from "@/lib/kobo/payload";
 import { serverEnv } from "@/lib/server-env";
 import { durationMs, formatDuration, formatIST } from "@/lib/visits/time";
@@ -26,34 +26,39 @@ export default async function SchoolPage({
   const { udise } = await params;
   const { step } = await searchParams;
   if (!/^\d{11}$/.test(udise)) notFound();
-  const school = await getSchool(ctx.supabase, udise);
+  const [school, visits] = await Promise.all([
+    getSchool(ctx.supabase, udise),
+    listSchoolVisits(ctx.supabase, udise),
+  ]);
   if (!school) notFound();
 
   const recorder = canRecord(ctx.role);
-  let initial: VisitState | null = null;
-  if (recorder) {
-    const open = await getOpenVisit(ctx.supabase, udise, ctx.userId);
-    if (open) {
-      const bundle = await getVisitBundle(ctx.supabase, open.id);
-      if (bundle) {
-        const previews = await signPhotoUrls(ctx.supabase, bundle.photos);
-        initial = {
-          visit: bundle.visit,
-          photos: bundle.photos.map((p) => ({ ...p, previewUrl: previews[p.id] ?? null })),
-          kobo: bundle.kobo.map((k) => ({
-            id: k.id,
-            submissionId: k.submission_id,
-            visitType: humanizeVisitType(k.visit_type),
-            submittedAt: k.kobo_submitted_at,
-            receivedAt: k.received_at,
-          })),
-        };
-      }
-    }
-  }
+  const open = recorder ? visits.find((v) => v.status === "in_progress" && v.recorded_by === ctx.userId) ?? null : null;
   const requested = Number(step);
-  const initialStep = Number.isInteger(requested) && requested >= 1 && requested <= 5 ? requested : initial?.visit.current_step ?? 1;
-  const visits = await listSchoolVisits(ctx.supabase, udise);
+  const initialStep =
+    Number.isInteger(requested) && requested >= 1 && requested <= 5 ? requested : open?.current_step ?? 1;
+
+  let initial: VisitState | null = null;
+  let nearbySchools: Awaited<ReturnType<typeof listNearbyRemainingSchools>> = [];
+  if (open) {
+    const [{ photos, kobo }, nearby] = await Promise.all([
+      getVisitAttachments(ctx.supabase, open.id),
+      listNearbyRemainingSchools(ctx.supabase, udise, school.cluster.id, school.distance_km),
+    ]);
+    nearbySchools = nearby;
+    const previews = initialStep === 2 ? await signPhotoUrls(ctx.supabase, photos) : {};
+    initial = {
+      visit: open,
+      photos: photos.map((p) => ({ ...p, previewUrl: previews[p.id] ?? null })),
+      kobo: kobo.map((k) => ({
+        id: k.id,
+        submissionId: k.submission_id,
+        visitType: humanizeVisitType(k.visit_type),
+        submittedAt: k.kobo_submitted_at,
+        receivedAt: k.received_at,
+      })),
+    };
+  }
   const submitted = visits.filter((v) => v.status === "submitted");
   const othersOpen = visits.filter((v) => v.status === "in_progress" && v.recorded_by !== ctx.userId);
 
@@ -76,6 +81,7 @@ export default async function SchoolPage({
             koboFormUrl={serverEnv.koboFormUrl}
             koboPrefillPath={serverEnv.koboPrefillPath}
             vallamai={VALLAMAI}
+            nearbySchools={nearbySchools}
           />
         ) : (
           <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">

@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, LogOut, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, LogOut, MapPin, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DownloadReportButton } from "@/components/download-report-button";
+import type { NearbySchool } from "@/lib/data";
 import { ApiError, apiJson } from "@/lib/photos/upload";
 import type { VisitRow } from "@/lib/types";
 import { STEPS, type SubmissionIssue } from "@/lib/visits/steps";
@@ -14,18 +15,21 @@ export function StepSubmit({
   visit,
   issues,
   editable,
+  nearbySchools = [],
   onVisit,
   goToStep,
 }: {
   visit: VisitRow;
   issues: SubmissionIssue[];
   editable: boolean;
+  nearbySchools?: NearbySchool[];
   onVisit: (v: VisitRow) => void;
   goToStep: (n: number) => void;
 }) {
   const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showDownloadPrompt, setShowDownloadPrompt] = useState(false);
   const submitted = visit.status === "submitted";
 
   async function checkOut() {
@@ -49,7 +53,8 @@ export function StepSubmit({
     try {
       const { visit: v } = await apiJson<{ visit: VisitRow }>(`/api/visits/${visit.id}/submit`, { method: "POST" });
       onVisit(v);
-      toast.success("Visit submitted");
+      setShowDownloadPrompt(true);
+      toast.success("Visit submitted! Your download is ready below.");
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.body?.issues)) setServerIssues(e.body.issues as SubmissionIssue[]);
       else setError(e instanceof Error ? e.message : "Submission failed. Your progress is saved.");
@@ -86,19 +91,56 @@ export function StepSubmit({
       )}
 
       {submitted ? (
-        <div className="space-y-3 rounded-lg bg-success/10 p-4">
-          <div className="flex items-center gap-2 font-medium text-success">
-            <CheckCircle2 className="size-5" aria-hidden /> Visit submitted {formatIST(visit.submitted_at)}
+        <div className="space-y-4">
+          <div className="space-y-3 rounded-lg border border-success/40 bg-success/10 p-4">
+            <div className="flex items-center gap-2 font-medium text-success">
+              <CheckCircle2 className="size-5" aria-hidden /> Visit submitted {formatIST(visit.submitted_at)}
+            </div>
+            {showDownloadPrompt && (
+              <p className="rounded-md bg-background/80 px-3 py-2 text-sm font-medium">
+                Ready to download: your school visit package (PDF + original photos) is inside one folder named{" "}
+                <code>SchoolName_YYYY-MM-DD</code>.
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Photos and report files will be deleted 7 days after you download this report. Your visit completion record will stay.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <DownloadReportButton visitId={visit.id} className="h-11" />
+              <Button asChild variant="outline" className="h-11">
+                <Link href="/">Back to dashboard</Link>
+              </Button>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            The report package (PDF and original photos) is built from the saved visit and can be downloaded again later.
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <DownloadReportButton visitId={visit.id} className="h-11" />
-            <Button asChild variant="outline" className="h-11">
-              <Link href="/">Back to dashboard</Link>
-            </Button>
-          </div>
+
+          {nearbySchools.length > 0 && (
+            <div className="space-y-2 rounded-lg border bg-card p-4">
+              <h3 className="text-sm font-semibold">Next nearby schools to visit</h3>
+              <ul className="space-y-2">
+                {nearbySchools.map((s) => (
+                  <li key={s.udise} className="flex items-center justify-between gap-2 rounded-md border p-2.5 text-sm">
+                    <Link href={`/schools/${s.udise}`} className="min-w-0 flex-1 hover:underline">
+                      <div className="truncate font-medium">{s.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {s.udise}
+                        {s.distance_text ? ` · ${s.distance_text} from starting point` : ""}
+                      </div>
+                    </Link>
+                    {s.map_url && (
+                      <a
+                        href={s.map_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs hover:bg-accent"
+                      >
+                        <MapPin className="size-3.5" aria-hidden /> Map
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       ) : (
         editable && (

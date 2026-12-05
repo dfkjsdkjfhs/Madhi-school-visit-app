@@ -4,6 +4,7 @@ import { AlertCircle, Camera, CheckCircle2, ImageIcon, Loader2, RotateCcw, Trash
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ALLOWED_PHOTO_TYPES, MAX_PHOTO_BYTES, inferContentType } from "@/lib/photos/rules";
+import { compressPhoto } from "@/lib/photos/compress";
 import { localPhotos } from "@/lib/photos/local-store";
 import { apiJson, putToSignedUrl } from "@/lib/photos/upload";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,16 @@ export function StepPhotos({
   };
   const serverRef = useRef(serverPhotos);
   serverRef.current = serverPhotos;
+  const fetchedPreviews = useRef(false);
+
+  // Lazily fetch signed preview URLs if Step 2 is opened after initial page load.
+  useEffect(() => {
+    if (fetchedPreviews.current) return;
+    if (serverPhotos.some((p) => p.status === "uploaded" && !p.previewUrl)) {
+      fetchedPreviews.current = true;
+      void onServerChange();
+    }
+  }, [serverPhotos, onServerChange]);
 
   const update = useCallback((id: string, patch: Partial<LocalItem>) => {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
@@ -148,8 +159,8 @@ export function StepPhotos({
     if (!list?.length) return;
     const added: LocalItem[] = [];
     for (const file of Array.from(list)) {
-      const type = inferContentType(file);
-      if (!ALLOWED_PHOTO_TYPES.includes(type)) {
+      const rawType = inferContentType(file);
+      if (!ALLOWED_PHOTO_TYPES.includes(rawType)) {
         toast.error(`${file.name}: only JPEG, PNG, WebP or HEIC photos can be added`);
         continue;
       }
@@ -157,16 +168,30 @@ export function StepPhotos({
         toast.error(`${file.name} is larger than 30 MB`);
         continue;
       }
+      const prepared = await compressPhoto(file, rawType);
       const id = crypto.randomUUID();
-      blobs.current.set(id, file);
+      blobs.current.set(id, prepared.blob);
       if (localPhotos.available()) {
         await localPhotos
-          .put({ id, visitId, name: file.name || `photo-${id.slice(0, 8)}.jpg`, type, size: file.size, blob: file, createdAt: Date.now() })
+          .put({
+            id,
+            visitId,
+            name: prepared.name || `photo-${id.slice(0, 8)}.jpg`,
+            type: prepared.type,
+            size: prepared.size,
+            blob: prepared.blob,
+            createdAt: Date.now(),
+          })
           .catch(() => {});
       }
       added.push({
-        id, name: file.name || `photo-${id.slice(0, 8)}.jpg`, size: file.size, type, status: "queued", progress: 0,
-        previewUrl: previewFor(file),
+        id,
+        name: prepared.name || `photo-${id.slice(0, 8)}.jpg`,
+        size: prepared.size,
+        type: prepared.type,
+        status: "queued",
+        progress: 0,
+        previewUrl: previewFor(prepared.blob),
       });
     }
     setItems((prev) => [...prev, ...added]);

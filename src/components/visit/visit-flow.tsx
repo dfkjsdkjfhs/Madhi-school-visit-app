@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { VallamaiConfig } from "@/config/vallamai";
+import type { NearbySchool } from "@/lib/data";
 import type { VisitRow } from "@/lib/types";
 import { STEPS, completedSteps, submissionIssues } from "@/lib/visits/steps";
 import { StepCheckIn } from "./step-checkin";
@@ -23,6 +24,7 @@ export type VisitFlowProps = {
   koboFormUrl: string;
   koboPrefillPath: string;
   vallamai: VallamaiConfig;
+  nearbySchools?: NearbySchool[];
 };
 
 /** Current URL with only the step parameter changed. */
@@ -32,7 +34,7 @@ function withStep(pathname: string, n: number) {
   return `${pathname}?${params.toString()}`;
 }
 
-export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
+export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai, nearbySchools = [] }: VisitFlowProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [visit, setVisit] = useState<VisitRow | null>(initial?.visit ?? null);
@@ -97,6 +99,17 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
 
       <StepProgress current={step} completed={completed} locked={(n) => !visit && n !== 1} onSelect={goTo} />
 
+      <div className="flex justify-between gap-2">
+        <Button variant="ghost" onClick={() => goTo(step - 1)} disabled={step === 1} className="h-11">
+          <ArrowLeft aria-hidden /> Back
+        </Button>
+        {step < 5 && (
+          <Button variant="secondary" onClick={() => goTo(step + 1)} disabled={!visit} className="h-11">
+            Next: {STEPS[step].short} <ArrowRight aria-hidden />
+          </Button>
+        )}
+      </div>
+
       {loadError && (
         <p role="alert" className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">
           {loadError}. Your saved progress is unchanged.
@@ -156,6 +169,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
               visit={visit}
               issues={issues}
               editable={editable}
+              nearbySchools={nearbySchools}
               onVisit={(v) => {
                 setVisit(v);
                 if (v.status === "submitted") router.refresh();
@@ -165,17 +179,6 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
           )}
         </CardContent>
       </Card>
-
-      <div className="flex justify-between gap-2">
-        <Button variant="ghost" onClick={() => goTo(step - 1)} disabled={step === 1} className="h-11">
-          <ArrowLeft aria-hidden /> Back
-        </Button>
-        {step < 5 && (
-          <Button variant="secondary" onClick={() => goTo(step + 1)} disabled={!visit} className="h-11">
-            Next: {STEPS[step].short} <ArrowRight aria-hidden />
-          </Button>
-        )}
-      </div>
     </section>
   );
 }
