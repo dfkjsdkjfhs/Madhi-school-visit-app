@@ -166,34 +166,8 @@ export function DashboardClient({
             <h2 id="term-breakdown-heading" className="text-sm font-semibold">
               Progress by Term
             </h2>
-            <div className="overflow-hidden rounded-xl border bg-card">
-              <div className="grid grid-cols-4 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
-                <span>Term</span>
-                <span className="text-right">Completed</span>
-                <span className="text-right">In Progress</span>
-                <span className="text-right">Remaining</span>
-              </div>
-              {([1, 2, 3] as TermNumber[]).map((t) => {
-                const c = countsByTerm[t];
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => selectTerm(String(t) as TermSelection)}
-                    className="grid w-full grid-cols-4 items-center border-b px-3 py-3 text-left text-sm last:border-b-0 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <span className="flex items-center gap-1 font-medium">
-                      Term {t} <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
-                    </span>
-                    <span className="text-right font-semibold tabular-nums text-success">{c.completed}</span>
-                    <span className="text-right font-semibold tabular-nums text-warning">{c.inProgress}</span>
-                    <span className="text-right font-semibold tabular-nums text-muted-foreground">{c.remaining}</span>
-                  </button>
-                );
-              })}
-            </div>
 
-            <div className="space-y-3 pt-2">
+            <div className="space-y-3">
               <label className="relative block">
                 <span className="sr-only">Search by school, NBRD/BRTE, district, or cluster</span>
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -242,6 +216,33 @@ export function DashboardClient({
                   </ul>
                 )
               )}
+            </div>
+
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <div className="grid grid-cols-4 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+                <span>Term</span>
+                <span className="text-right">Completed</span>
+                <span className="text-right">In Progress</span>
+                <span className="text-right">Remaining</span>
+              </div>
+              {([1, 2, 3] as TermNumber[]).map((t) => {
+                const c = countsByTerm[t];
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => selectTerm(String(t) as TermSelection)}
+                    className="grid w-full grid-cols-4 items-center border-b px-3 py-3 text-left text-sm last:border-b-0 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="flex items-center gap-1 font-medium">
+                      Term {t} <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+                    </span>
+                    <span className="text-right font-semibold tabular-nums text-success">{c.completed}</span>
+                    <span className="text-right font-semibold tabular-nums text-warning">{c.inProgress}</span>
+                    <span className="text-right font-semibold tabular-nums text-muted-foreground">{c.remaining}</span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </div>
