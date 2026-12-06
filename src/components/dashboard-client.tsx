@@ -35,13 +35,13 @@ function termBadgeProps(state: SchoolVisitState) {
 }
 
 function retentionLabel(reportDownloadedAt: string | null, filesCleanedAt: string | null) {
-  if (filesCleanedAt) return "Report files cleaned (completion record kept)";
-  if (!reportDownloadedAt) return "Report files kept for 7 days after download";
-  const msLeft = new Date(reportDownloadedAt).getTime() + 7 * 86_400_000 - Date.now();
-  const daysLeft = Math.max(0, Math.ceil(msLeft / 86_400_000));
-  if (daysLeft === 0) return "Report files expire today";
-  if (daysLeft === 1) return "Report files kept for 1 more day";
-  return `Report files kept for ${daysLeft} more days`;
+  if (filesCleanedAt) return "Files expired & cleaned (record kept)";
+  if (!reportDownloadedAt) return "Files expire 7 days after download";
+  const expiresAt = new Date(new Date(reportDownloadedAt).getTime() + 7 * 86_400_000);
+  const daysLeft = Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000));
+  const dateText = formatIST(expiresAt.toISOString());
+  if (daysLeft === 0) return `Expires today (${dateText})`;
+  return `Expires on ${dateText} (${daysLeft} day${daysLeft === 1 ? "" : "s"} left)`;
 }
 
 export function DashboardClient({
