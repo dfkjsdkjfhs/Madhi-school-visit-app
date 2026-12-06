@@ -8,6 +8,7 @@ import { SummaryCards, type StatusFilter } from "@/components/summary-cards";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import type { DirectoryTree as Tree, NearbySchool, RecentVisit, TermCounts } from "@/lib/data";
 import { apiJson } from "@/lib/photos/upload";
 import type { TermNumber } from "@/lib/types";
@@ -94,17 +95,17 @@ export function DashboardClient({
         <label htmlFor="term-selector" className="text-sm font-medium">
           Viewing period
         </label>
-        <select
+        <Select
           id="term-selector"
           value={selectedTerm}
           onChange={(e) => selectTerm(e.target.value as TermSelection)}
-          className="h-10 min-w-44 rounded-md border bg-background px-3 text-sm font-medium"
+          className="min-w-44 font-medium"
         >
           <option value="overall">Overall (All 3 Terms)</option>
           <option value="1">Term 1</option>
           <option value="2">Term 2</option>
           <option value="3">Term 3</option>
-        </select>
+        </Select>
       </div>
 
       {activeTerm === null ? (
@@ -288,17 +289,17 @@ export function DashboardClient({
                       inputMode="search"
                     />
                   </label>
-                  <select
+                  <Select
                     aria-label="Filter reports by term"
                     value={reportTermFilter}
                     onChange={(e) => setReportTermFilter(e.target.value as "all" | "1" | "2" | "3")}
-                    className="h-10 rounded-md border bg-card px-3 text-sm"
+                    className="bg-card sm:w-36"
                   >
                     <option value="all">All terms</option>
                     <option value="1">Term 1</option>
                     <option value="2">Term 2</option>
                     <option value="3">Term 3</option>
-                  </select>
+                  </Select>
                 </div>
 
                 {filteredReports.length === 0 ? (

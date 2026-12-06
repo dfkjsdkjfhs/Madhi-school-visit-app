@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import type { AnalyticsSchool, AnalyticsVisit } from "@/lib/data";
 import { durationMs, formatDuration } from "@/lib/visits/time";
 
@@ -173,48 +174,36 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
       <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 sm:grid-cols-3">
         <label className="space-y-1 text-xs">
           <span className="font-medium text-muted-foreground">Cluster</span>
-          <select
-            value={clusterId}
-            onChange={(e) => setClusterId(e.target.value)}
-            className="h-10 w-full rounded-md border bg-background px-2.5 text-sm"
-          >
+          <Select value={clusterId} onChange={(e) => setClusterId(e.target.value)}>
             <option value="all">All clusters ({clusters.length})</option>
             {clusters.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="space-y-1 text-xs">
           <span className="font-medium text-muted-foreground">BRTE</span>
-          <select
-            value={brteId}
-            onChange={(e) => setBrteId(e.target.value)}
-            className="h-10 w-full rounded-md border bg-background px-2.5 text-sm"
-          >
+          <Select value={brteId} onChange={(e) => setBrteId(e.target.value)}>
             <option value="all">All BRTEs ({brtes.length})</option>
             {brtes.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="space-y-1 text-xs">
           <span className="font-medium text-muted-foreground">School category</span>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="h-10 w-full rounded-md border bg-background px-2.5 text-sm"
-          >
+          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All categories ({categories.length})</option>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {hasFilters && (
           <div className="sm:col-span-3">
