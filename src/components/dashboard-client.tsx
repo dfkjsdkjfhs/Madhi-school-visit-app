@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
+import { ChevronRight, Loader2, LocateFixed, MapPin, Search, X } from "lucide-react";
 import { DirectoryTree } from "@/components/directory-tree";
 import { DownloadReportButton } from "@/components/download-report-button";
 import { SummaryCards, type StatusFilter } from "@/components/summary-cards";
@@ -168,17 +168,28 @@ export function DashboardClient({
             </h2>
 
             <div className="space-y-3">
-              <label className="relative block">
-                <span className="sr-only">Search by school, NBRD/BRTE, district, or cluster</span>
+              <div className="relative">
+                <label className="sr-only" htmlFor="overall-search">Search by school, NBRD/BRTE, district, or cluster</label>
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input
+                  id="overall-search"
                   value={overallQuery}
                   onChange={(e) => setOverallQuery(e.target.value)}
                   placeholder="Search by School, NBRD/BRTE, District, or Cluster"
-                  className="h-11 pl-9"
+                  className="h-11 pl-9 pr-9"
                   inputMode="search"
                 />
-              </label>
+                {overallQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setOverallQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                )}
+              </div>
 
               {overallQuery.trim() && (
                 overallMatches.length === 0 ? (
@@ -380,17 +391,28 @@ export function DashboardClient({
             {tab === "reports" && (
               <div className="space-y-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <label className="relative block flex-1">
-                    <span className="sr-only">Search submitted reports by school name</span>
+                  <div className="relative flex-1">
+                    <label className="sr-only" htmlFor="reports-search">Search submitted reports by school name</label>
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                     <Input
+                      id="reports-search"
                       value={reportQuery}
                       onChange={(e) => setReportQuery(e.target.value)}
                       placeholder="Search school name or UDISE"
-                      className="h-10 pl-9"
+                      className="h-10 pl-9 pr-9"
                       inputMode="search"
                     />
-                  </label>
+                    {reportQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setReportQuery("")}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <X className="size-4" aria-hidden />
+                      </button>
+                    )}
+                  </div>
                   <Select
                     aria-label="Filter reports by term"
                     value={reportTermFilter}

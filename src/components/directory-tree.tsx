@@ -139,17 +139,28 @@ export function DirectoryTree({
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <label className="relative block flex-1">
-          <span className="sr-only">Search schools</span>
+        <div className="relative flex-1">
+          <label className="sr-only" htmlFor="directory-search">Search schools</label>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
+            id="directory-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search school, UDISE, cluster, or BRTE"
-            className="h-11 pl-9"
+            className="h-11 pl-9 pr-9"
             inputMode="search"
           />
-        </label>
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
         <div className="inline-flex rounded-lg border bg-card p-1" role="group" aria-label="Group schools by">
           <Button
             type="button"
