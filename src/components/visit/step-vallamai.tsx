@@ -4,13 +4,26 @@ import { AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { VallamaiConfig } from "@/config/vallamai";
 import { apiJson } from "@/lib/photos/upload";
-import type { VisitRow } from "@/lib/types";
+import type { VallamaiOptionId, VisitRow } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type SingleOption = "brte" | "teachers";
+
+function initialSelectedTypes(opt: VallamaiOptionId | null): SingleOption[] {
+  if (opt === "both") return ["brte", "teachers"];
+  if (opt === "brte" || opt === "teachers") return [opt];
+  return [];
+}
+
+function toOptionId(types: SingleOption[]): VallamaiOptionId | null {
+  if (types.includes("brte") && types.includes("teachers")) return "both";
+  if (types.includes("brte")) return "brte";
+  if (types.includes("teachers")) return "teachers";
+  return null;
+}
 
 export function StepVallamai({
   visit,
@@ -23,31 +36,24 @@ export function StepVallamai({
   editable: boolean;
   onSaved: (v: Pick<VisitRow, "vallamai_option" | "vallamai_item_ids">) => void;
 }) {
-  const initialOption: SingleOption | null =
-    visit.vallamai_option === "brte" || visit.vallamai_option === "teachers"
-      ? visit.vallamai_option
-      : visit.vallamai_option === "both"
-        ? "brte"
-        : null;
-
-  const [option, setOption] = useState<SingleOption | null>(initialOption);
-  const [drafts, setDrafts] = useState<Record<string, string[]>>(
-    initialOption
-      ? {
-          brte: visit.vallamai_item_ids.filter((id) => id.startsWith("brte.")),
-          teachers: visit.vallamai_item_ids.filter((id) => id.startsWith("teachers.")),
-        }
-      : {},
-  );
+  const [selectedTypes, setSelectedTypes] = useState<SingleOption[]>(() => initialSelectedTypes(visit.vallamai_option));
+  const [activeTab, setActiveTab] = useState<SingleOption>(() => {
+    const init = initialSelectedTypes(visit.vallamai_option);
+    return init[0] ?? "brte";
+  });
+  const [drafts, setDrafts] = useState<Record<SingleOption, string[]>>(() => ({
+    brte: visit.vallamai_item_ids.filter((id) => id.startsWith("brte.")),
+    teachers: visit.vallamai_item_ids.filter((id) => id.startsWith("teachers.")),
+  }));
   const [save, setSave] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const seq = useRef(0);
 
-  const current = config.options.find((o) => o.id === option) ?? null;
-  const selected = option ? drafts[option] ?? [] : [];
+  const combinedOption = toOptionId(selectedTypes);
+  const combinedItems = selectedTypes.flatMap((t) => drafts[t] ?? []);
 
-  async function persist(opt: SingleOption, itemIds: string[]) {
+  async function persist(opt: VallamaiOptionId, itemIds: string[]) {
     const mine = ++seq.current;
     setSave("saving");
     setError(null);
@@ -68,25 +74,39 @@ export function StepVallamai({
     }
   }
 
-  function schedule(opt: SingleOption, itemIds: string[], delay = 500) {
+  function schedule(opt: VallamaiOptionId | null, itemIds: string[], delay = 500) {
     window.clearTimeout(timer.current);
+    if (!opt) return;
     timer.current = window.setTimeout(() => void persist(opt, itemIds), delay);
   }
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  function chooseOption(value: string) {
-    const opt = value as SingleOption;
-    setOption(opt);
-    schedule(opt, drafts[opt] ?? [], 0);
+  function toggleType(opt: SingleOption, checked: boolean) {
+    const nextTypes: SingleOption[] = checked
+      ? (["brte", "teachers"] as SingleOption[]).filter((t) => t === opt || selectedTypes.includes(t))
+      : selectedTypes.filter((t) => t !== opt);
+    setSelectedTypes(nextTypes);
+    if (checked) setActiveTab(opt);
+    else if (activeTab === opt && nextTypes.length > 0) setActiveTab(nextTypes[0]);
+
+    const nextOption = toOptionId(nextTypes);
+    const nextItems = nextTypes.flatMap((t) => drafts[t] ?? []);
+    if (nextOption) schedule(nextOption, nextItems, 0);
   }
 
-  function toggle(itemId: string, checked: boolean) {
-    if (!option) return;
-    const next = checked ? [...new Set([...selected, itemId])] : selected.filter((i) => i !== itemId);
-    setDrafts((d) => ({ ...d, [option]: next }));
-    schedule(option, next);
+  function toggleItem(opt: SingleOption, itemId: string, checked: boolean) {
+    const cur = drafts[opt] ?? [];
+    const nextOptItems = checked ? [...new Set([...cur, itemId])] : cur.filter((i) => i !== itemId);
+    const nextDrafts = { ...drafts, [opt]: nextOptItems };
+    setDrafts(nextDrafts);
+    const nextItems = selectedTypes.flatMap((t) => nextDrafts[t] ?? []);
+    schedule(combinedOption, nextItems);
   }
+
+  const visibleOption = selectedTypes.includes(activeTab)
+    ? config.options.find((o) => o.id === activeTab) ?? null
+    : null;
 
   return (
     <div className="space-y-5">
@@ -97,33 +117,58 @@ export function StepVallamai({
         </p>
       )}
       <fieldset className="space-y-3">
-        <legend className="mb-2 text-sm font-medium">Vallamai type</legend>
-        <RadioGroup value={option ?? ""} onValueChange={chooseOption} disabled={!editable} className="gap-2">
-          {config.options.map((o) => (
-            <Label
-              key={o.id}
-              htmlFor={`vallamai-${o.id}`}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border p-3.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent"
-            >
-              <RadioGroupItem id={`vallamai-${o.id}`} value={o.id} />
-              <span className="text-base font-medium">{o.label}</span>
-            </Label>
-          ))}
-        </RadioGroup>
+        <legend className="mb-2 text-sm font-medium">Vallamai type (select one or both)</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {config.options.map((o) => {
+            const isChecked = selectedTypes.includes(o.id);
+            const isActive = activeTab === o.id && isChecked;
+            const count = (drafts[o.id] ?? []).length;
+            return (
+              <div
+                key={o.id}
+                onClick={() => {
+                  if (isChecked) setActiveTab(o.id);
+                }}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3.5 transition-colors",
+                  isChecked && "border-primary/60 bg-accent/50",
+                  isActive && "border-primary ring-2 ring-primary/25",
+                )}
+              >
+                <Label htmlFor={`vallamai-${o.id}`} className="flex cursor-pointer items-center gap-3">
+                  <Checkbox
+                    id={`vallamai-${o.id}`}
+                    checked={isChecked}
+                    onCheckedChange={(c) => toggleType(o.id, c === true)}
+                    disabled={!editable}
+                    className="size-5"
+                  />
+                  <span className="text-base font-medium">{o.label}</span>
+                </Label>
+                {isChecked && (
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {count} selected
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </fieldset>
 
-      {current && (
+      {visibleOption && (
         <div className="border-t pt-5">
           <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-medium">{current.label} checklist</legend>
-            {current.items.map((item) => {
+            <legend className="mb-2 text-sm font-medium">{visibleOption.label} checklist</legend>
+            {visibleOption.items.map((item) => {
               const id = `item-${item.id}`;
+              const itemsForOpt = drafts[visibleOption.id] ?? [];
               return (
                 <Label key={item.id} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal leading-snug">
                   <Checkbox
                     id={id}
-                    checked={selected.includes(item.id)}
-                    onCheckedChange={(c) => toggle(item.id, c === true)}
+                    checked={itemsForOpt.includes(item.id)}
+                    onCheckedChange={(c) => toggleItem(visibleOption.id, item.id, c === true)}
                     disabled={!editable}
                     className="mt-0.5 size-5"
                   />
@@ -131,7 +176,6 @@ export function StepVallamai({
                 </Label>
               );
             })}
-            <p className="text-xs text-muted-foreground">{selected.length} selected</p>
           </fieldset>
         </div>
       )}
@@ -147,10 +191,10 @@ export function StepVallamai({
             <CheckCircle2 className="size-4" aria-hidden /> Saved
           </span>
         )}
-        {save === "error" && option && (
+        {save === "error" && combinedOption && (
           <span role="alert" className="inline-flex flex-wrap items-center gap-2 text-destructive">
             Not saved: {error}
-            <Button size="sm" variant="outline" onClick={() => void persist(option, selected)}>
+            <Button size="sm" variant="outline" onClick={() => void persist(combinedOption, combinedItems)}>
               <RotateCcw aria-hidden /> Retry
             </Button>
           </span>
