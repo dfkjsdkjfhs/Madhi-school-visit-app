@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, LogOut, MapPin, Send, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, LocateFixed, LogOut, MapPin, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DownloadReportButton } from "@/components/download-report-button";
@@ -27,11 +27,10 @@ export function StepSubmit({
   const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showDownloadPrompt, setShowDownloadPrompt] = useState(false);
   const [nearbyModalOpen, setNearbyModalOpen] = useState(false);
-  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "denied" | "unavailable">("idle");
   const [nearbySchools, setNearbySchools] = useState<NearbySchool[]>([]);
-  const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const submitted = visit.status === "submitted";
 
   async function checkOut() {
@@ -48,21 +47,35 @@ export function StepSubmit({
     }
   }
 
-  async function loadNearbyFromVisitedSchool() {
+  const openNearbyGpsPopup = useCallback(() => {
     setNearbyModalOpen(true);
-    setNearbyLoading(true);
-    try {
-      const res = await apiJson<{ schools: NearbySchool[]; origin?: { lat: number; lng: number } }>(
-        `/api/schools/nearby?schoolUdise=${encodeURIComponent(visit.udise)}&exclude=${encodeURIComponent(visit.udise)}&term=${visit.term ?? 1}`,
-      );
-      setNearbySchools(res.schools.filter((s) => s.udise !== visit.udise));
-      if (res.origin) setOrigin(res.origin);
-    } catch {
-      setNearbySchools([]);
-    } finally {
-      setNearbyLoading(false);
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsStatus("unavailable");
+      return;
     }
-  }
+    setGpsStatus("locating");
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setCoords({ lat, lng });
+        try {
+          const res = await apiJson<{ schools: NearbySchool[] }>(
+            `/api/schools/nearby?lat=${lat}&lng=${lng}&exclude=${encodeURIComponent(visit.udise)}&term=${visit.term ?? 1}`,
+          );
+          setNearbySchools(res.schools.filter((s) => s.udise !== visit.udise));
+          setGpsStatus("ready");
+        } catch {
+          setNearbySchools([]);
+          setGpsStatus("unavailable");
+        }
+      },
+      () => {
+        setGpsStatus("denied");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  }, [visit.udise, visit.term]);
 
   async function submit() {
     if (busy !== null) return;
@@ -72,9 +85,8 @@ export function StepSubmit({
     try {
       const { visit: v } = await apiJson<{ visit: VisitRow }>(`/api/visits/${visit.id}/submit`, { method: "POST" });
       onVisit(v);
-      setShowDownloadPrompt(true);
-      toast.success("Report submitted successfully");
-      void loadNearbyFromVisitedSchool();
+      toast.success("Report generated successfully. You can now download it.");
+      openNearbyGpsPopup();
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.body?.issues)) setServerIssues(e.body.issues as SubmissionIssue[]);
       else setError(e instanceof Error ? e.message : "Submission failed. Your progress is saved.");
@@ -114,24 +126,18 @@ export function StepSubmit({
         <div className="space-y-4">
           <div className="space-y-3 rounded-lg border border-success/40 bg-success/10 p-4">
             <div className="flex items-center gap-2 font-medium text-success">
-              <CheckCircle2 className="size-5" aria-hidden /> Report submitted successfully.
+              <CheckCircle2 className="size-5" aria-hidden /> Report generated successfully. You can now download it.
             </div>
             <p className="text-xs text-muted-foreground">
               Submitted on {formatIST(visit.submitted_at)}
             </p>
-            {showDownloadPrompt && (
-              <p className="rounded-md bg-background/80 px-3 py-2 text-sm font-medium">
-                Ready to download: your school visit package (PDF + original photos) is inside one folder named{" "}
-                <code>SchoolName_YYYY-MM-DD</code>.
-              </p>
-            )}
             <p className="text-sm text-muted-foreground">
               Photos and report files will be deleted 7 days after you download this report. Your visit completion record will stay.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <DownloadReportButton visitId={visit.id} className="h-11" />
-              <Button type="button" variant="outline" className="h-11" onClick={() => void loadNearbyFromVisitedSchool()}>
-                <MapPin className="size-4" aria-hidden /> Nearby Schools
+              <Button type="button" variant="outline" className="h-11" onClick={openNearbyGpsPopup}>
+                <LocateFixed className="size-4" aria-hidden /> Nearby Schools
               </Button>
               <Button asChild variant="outline" className="h-11">
                 <Link href="/">Back to dashboard</Link>
@@ -188,16 +194,22 @@ export function StepSubmit({
           role="dialog"
           aria-modal="true"
           aria-labelledby="nearby-dialog-title"
+          onClick={() => setNearbyModalOpen(false)}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
         >
-          <div className="w-full max-w-md space-y-4 rounded-xl border bg-card p-4 shadow-xl">
-            <div className="flex items-center justify-between gap-2">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-xl border bg-card p-4 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 id="nearby-dialog-title" className="text-base font-semibold">
-                  Nearby Schools
+                  Nearby Schools (GPS)
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Unvisited Term {visit.term ?? 1} schools nearest to the school you just visited.
+                  {coords
+                    ? `Current GPS: ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)} · sorted nearest to farthest`
+                    : "Unvisited schools nearest to your current GPS location."}
                 </p>
               </div>
               <Button
@@ -211,19 +223,42 @@ export function StepSubmit({
               </Button>
             </div>
 
-            {nearbyLoading ? (
+            {gpsStatus === "locating" && (
               <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden /> Finding nearby schools…
+                <Loader2 className="size-4 animate-spin" aria-hidden /> Getting your current GPS location…
               </p>
-            ) : nearbySchools.length === 0 ? (
+            )}
+            {gpsStatus === "denied" && (
+              <div className="space-y-2 rounded-lg border border-dashed p-4 text-sm">
+                <p className="font-medium">Location access is needed</p>
+                <p className="text-xs text-muted-foreground">
+                  Please allow location access in your browser, then tap <strong>Retry GPS</strong>.
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={openNearbyGpsPopup}>
+                  <LocateFixed className="size-3.5" aria-hidden /> Retry GPS
+                </Button>
+              </div>
+            )}
+            {gpsStatus === "unavailable" && (
+              <div className="space-y-2 rounded-lg border border-dashed p-4 text-sm">
+                <p className="text-xs text-muted-foreground">
+                  GPS location is unavailable on this device right now.
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={openNearbyGpsPopup}>
+                  <LocateFixed className="size-3.5" aria-hidden /> Retry GPS
+                </Button>
+              </div>
+            )}
+            {gpsStatus === "ready" && nearbySchools.length === 0 && (
               <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
                 No nearby schools found.
               </p>
-            ) : (
+            )}
+            {gpsStatus === "ready" && nearbySchools.length > 0 && (
               <ul className="max-h-72 space-y-2 overflow-y-auto">
                 {nearbySchools.map((s) => {
-                  const directionsUrl = origin
-                    ? `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${s.lat},${s.lng}`
+                  const directionsUrl = coords
+                    ? `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&destination=${s.lat},${s.lng}`
                     : s.mapUrl;
                   return (
                     <li key={s.udise} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">

@@ -47,7 +47,6 @@ export function DashboardClient({
   const [overallQuery, setOverallQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tab, setTab] = useState<"directory" | "nearby" | "reports">("directory");
-  const [reportTermFilter, setReportTermFilter] = useState<"all" | "1" | "2" | "3">("all");
   const [reportQuery, setReportQuery] = useState("");
   const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "denied" | "unavailable">("idle");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -89,14 +88,18 @@ export function DashboardClient({
     }
   }, [tab, gpsStatus, activeTerm, locateNearby]);
 
+  const termReports = useMemo(
+    () => (activeTerm ? submittedReports.filter((r) => r.term === activeTerm) : []),
+    [submittedReports, activeTerm],
+  );
+
   const filteredReports = useMemo(() => {
     const q = reportQuery.trim().toLowerCase();
-    return submittedReports.filter((r) => {
-      if (reportTermFilter !== "all" && String(r.term) !== reportTermFilter) return false;
+    return termReports.filter((r) => {
       if (q && !r.schoolName.toLowerCase().includes(q) && !r.udise.includes(q)) return false;
       return true;
     });
-  }, [submittedReports, reportTermFilter, reportQuery]);
+  }, [termReports, reportQuery]);
 
   const overallMatches = useMemo(() => {
     const q = overallQuery.trim().toLowerCase();
@@ -299,7 +302,7 @@ export function DashboardClient({
                 variant={tab === "reports" ? "default" : "ghost"}
                 onClick={() => setTab("reports")}
               >
-                Submitted Reports ({submittedReports.length})
+                Submitted Reports ({termReports.length})
               </Button>
             </div>
 
@@ -390,40 +393,27 @@ export function DashboardClient({
 
             {tab === "reports" && (
               <div className="space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
-                    <label className="sr-only" htmlFor="reports-search">Search submitted reports by school name</label>
-                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input
-                      id="reports-search"
-                      value={reportQuery}
-                      onChange={(e) => setReportQuery(e.target.value)}
-                      placeholder="Search school name or UDISE"
-                      className="h-10 pl-9 pr-9"
-                      inputMode="search"
-                    />
-                    {reportQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setReportQuery("")}
-                        aria-label="Clear search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                      >
-                        <X className="size-4" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                  <Select
-                    aria-label="Filter reports by term"
-                    value={reportTermFilter}
-                    onChange={(e) => setReportTermFilter(e.target.value as "all" | "1" | "2" | "3")}
-                    className="bg-card sm:w-36"
-                  >
-                    <option value="all">All terms</option>
-                    <option value="1">Term 1</option>
-                    <option value="2">Term 2</option>
-                    <option value="3">Term 3</option>
-                  </Select>
+                <div className="relative">
+                  <label className="sr-only" htmlFor="reports-search">Search submitted reports by school name</label>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                  <Input
+                    id="reports-search"
+                    value={reportQuery}
+                    onChange={(e) => setReportQuery(e.target.value)}
+                    placeholder={`Search Term ${activeTerm} reports by school name or UDISE`}
+                    className="h-10 pl-9 pr-9"
+                    inputMode="search"
+                  />
+                  {reportQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setReportQuery("")}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  )}
                 </div>
 
                 {filteredReports.length === 0 ? (
