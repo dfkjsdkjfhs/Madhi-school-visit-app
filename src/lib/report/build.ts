@@ -208,10 +208,28 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
     w.y -= 6;
   });
 
-  w.heading("Vallamai");
-  w.field("Option", data.vallamai.optionLabel);
-  for (const item of data.vallamai.items) {
-    w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+  const brteItems = data.vallamai.items.filter((i) => i.id.startsWith("brte."));
+  const teacherItems = data.vallamai.items.filter((i) => i.id.startsWith("teachers."));
+  const otherItems = data.vallamai.items.filter((i) => !i.id.startsWith("brte.") && !i.id.startsWith("teachers."));
+
+  if (brteItems.length > 0) {
+    w.heading("BRTE Vallamai");
+    for (const item of brteItems) {
+      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+    }
+  }
+  if (teacherItems.length > 0) {
+    w.heading("Teachers Vallamai");
+    for (const item of teacherItems) {
+      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+    }
+  }
+  if (otherItems.length > 0 || (brteItems.length === 0 && teacherItems.length === 0)) {
+    w.heading("Vallamai");
+    w.field("Option", data.vallamai.optionLabel);
+    for (const item of otherItems) {
+      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+    }
   }
 
   const pages = doc.getPages();

@@ -61,12 +61,41 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
           )}
         </section>
 
-        <section className="space-y-2">
-          <h2 className="font-semibold">Vallamai: {vallamaiLabel}</h2>
-          {selectedItems.length === 0 ? <p className="text-sm text-muted-foreground">No items selected.</p> : (
-            <ul className="list-inside list-disc text-sm">{selectedItems.map((i) => <li key={i.id}>{i.label}</li>)}</ul>
-          )}
-        </section>
+        {(() => {
+          const brteSelected = selectedItems.filter((i) => i.id.startsWith("brte."));
+          const teacherSelected = selectedItems.filter((i) => i.id.startsWith("teachers."));
+          const otherSelected = selectedItems.filter((i) => !i.id.startsWith("brte.") && !i.id.startsWith("teachers."));
+          if (brteSelected.length === 0 && teacherSelected.length === 0 && otherSelected.length === 0) {
+            return (
+              <section className="space-y-2">
+                <h2 className="font-semibold">Vallamai: {vallamaiLabel}</h2>
+                <p className="text-sm text-muted-foreground">No items selected.</p>
+              </section>
+            );
+          }
+          return (
+            <div className="space-y-4">
+              {brteSelected.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="font-semibold">BRTE Vallamai</h2>
+                  <ul className="list-inside list-disc text-sm">{brteSelected.map((i) => <li key={i.id}>{i.label}</li>)}</ul>
+                </section>
+              )}
+              {teacherSelected.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="font-semibold">Teachers Vallamai</h2>
+                  <ul className="list-inside list-disc text-sm">{teacherSelected.map((i) => <li key={i.id}>{i.label}</li>)}</ul>
+                </section>
+              )}
+              {otherSelected.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="font-semibold">Vallamai: {vallamaiLabel}</h2>
+                  <ul className="list-inside list-disc text-sm">{otherSelected.map((i) => <li key={i.id}>{i.label}</li>)}</ul>
+                </section>
+              )}
+            </div>
+          );
+        })()}
 
         <section className="space-y-2">
           <h2 className="font-semibold">Photos ({photos.filter((p) => p.status === "uploaded").length})</h2>
