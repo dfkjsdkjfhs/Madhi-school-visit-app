@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 type TermSelection = "overall" | "1" | "2" | "3";
 
 const TAB_ACTIVE_CLASS =
-  "bg-[#23211d] text-[#fffdf7] hover:bg-[#23211d]/90 dark:bg-[#e7e2d8] dark:text-[#151515] dark:hover:bg-[#e7e2d8]/90";
+  "bg-[#23211d] text-[#fffdf7] hover:bg-[#23211d]/90 hover:text-[#fffdf7] dark:bg-[#e7e2d8] dark:text-[#151515] dark:hover:bg-[#e7e2d8]/90 dark:hover:text-[#151515]";
 
 const TERM_DESCRIPTION: Record<TermSelection, string> = {
   overall: "Here are the details you need to know about the overall progress.",
