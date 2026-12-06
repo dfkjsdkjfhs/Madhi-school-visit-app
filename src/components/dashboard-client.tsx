@@ -34,6 +34,16 @@ function termBadgeProps(state: SchoolVisitState) {
   return { label: "Pending", className: "bg-muted text-muted-foreground hover:bg-muted" };
 }
 
+function retentionLabel(reportDownloadedAt: string | null, filesCleanedAt: string | null) {
+  if (filesCleanedAt) return "Report files cleaned (completion record kept)";
+  if (!reportDownloadedAt) return "Report files kept for 7 days after download";
+  const msLeft = new Date(reportDownloadedAt).getTime() + 7 * 86_400_000 - Date.now();
+  const daysLeft = Math.max(0, Math.ceil(msLeft / 86_400_000));
+  if (daysLeft === 0) return "Report files expire today";
+  if (daysLeft === 1) return "Report files kept for 1 more day";
+  return `Report files kept for ${daysLeft} more days`;
+}
+
 export function DashboardClient({
   greetingName,
   initialTerm = "overall",
@@ -467,6 +477,9 @@ export function DashboardClient({
                           </div>
                           <div className="text-xs text-muted-foreground">
                             Submitted {formatIST(r.submittedAt ?? r.checkInAt)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {retentionLabel(r.reportDownloadedAt, r.filesCleanedAt)}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">

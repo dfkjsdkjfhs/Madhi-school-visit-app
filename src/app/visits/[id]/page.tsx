@@ -27,6 +27,20 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   const previews = await signPhotoUrls(ctx.supabase, photos);
   const vallamaiLabel = snap?.vallamai.optionLabel ?? getVallamaiOption(visit.vallamai_option)?.label ?? "—";
   const selectedItems = snap?.vallamai.items.filter((i) => i.selected) ?? visit.vallamai_item_ids.map((id) => ({ id, label: id }));
+  const vRetention = visit as unknown as { report_downloaded_at?: string | null; files_cleaned_at?: string | null };
+  const retentionText = vRetention.files_cleaned_at
+    ? "Report files cleaned (completion record kept)"
+    : !vRetention.report_downloaded_at
+      ? "Report files kept for 7 days after download"
+      : (() => {
+          const days = Math.max(
+            0,
+            Math.ceil((new Date(vRetention.report_downloaded_at).getTime() + 7 * 86_400_000 - Date.now()) / 86_400_000),
+          );
+          if (days === 0) return "Report files expire today";
+          if (days === 1) return "Report files kept for 1 more day";
+          return `Report files kept for ${days} more days`;
+        })();
 
   return (
     <>
@@ -41,6 +55,9 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
             <p className="text-sm text-muted-foreground">
               {visit.status === "submitted" ? `Submitted ${formatIST(visit.submitted_at)}` : "In progress"} · Harish - Senior Resource Person
             </p>
+            {visit.status === "submitted" && (
+              <p className="text-xs text-muted-foreground">{retentionText}</p>
+            )}
           </div>
           {visit.status === "submitted" && (
             <div className="flex flex-wrap gap-2">

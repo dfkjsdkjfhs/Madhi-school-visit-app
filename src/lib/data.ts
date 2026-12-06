@@ -218,16 +218,20 @@ export type RecentVisit = {
   checkInAt: string;
   checkOutAt: string | null;
   submittedAt: string | null;
+  reportDownloadedAt: string | null;
+  filesCleanedAt: string | null;
 };
 
 export async function listRecentSubmittedVisits(db: Db, limit = 100): Promise<RecentVisit[]> {
   const res = await db
     .from("visits")
-    .select("id, udise, term, visit_ref, check_in_at, check_out_at, submitted_at, schools(name)")
+    .select("id, udise, term, visit_ref, check_in_at, check_out_at, submitted_at, report_downloaded_at, files_cleaned_at, schools(name)")
     .eq("status", "submitted")
     .order("submitted_at", { ascending: false })
     .limit(limit);
   const rows = check(res, "recent visits") as (VisitRow & {
+    report_downloaded_at: string | null;
+    files_cleaned_at: string | null;
     schools: { name: string } | { name: string }[] | null;
   })[];
   return rows.map((v) => {
@@ -242,6 +246,8 @@ export async function listRecentSubmittedVisits(db: Db, limit = 100): Promise<Re
       checkInAt: v.check_in_at,
       checkOutAt: v.check_out_at,
       submittedAt: v.submitted_at,
+      reportDownloadedAt: v.report_downloaded_at,
+      filesCleanedAt: v.files_cleaned_at,
     };
   });
 }
