@@ -82,8 +82,7 @@ export function StepClassroom({
     <div className="space-y-5">
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          One form covers both <strong>Individual visit</strong> and <strong>Support visit</strong>; choose the visit type inside the
-          form.
+          Complete the classroom visit form, then choose the visit type you entered in the form below.
         </p>
         {editable &&
           (launchUrl ? (
