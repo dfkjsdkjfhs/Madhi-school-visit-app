@@ -21,13 +21,14 @@ export default async function SchoolPage({
   searchParams,
 }: {
   params: Promise<{ udise: string }>;
-  searchParams: Promise<{ step?: string; term?: string }>;
+  searchParams: Promise<{ step?: string; term?: string; cluster?: string }>;
 }) {
   const ctx = await requireMember();
   const { udise } = await params;
-  const { step, term: termParam } = await searchParams;
+  const { step, term: termParam, cluster: clusterParam } = await searchParams;
   const parsedTerm = Number(termParam);
   const term: TermNumber = parsedTerm === 2 || parsedTerm === 3 ? parsedTerm : 1;
+  const returnCluster = clusterParam?.trim() || "all";
   if (!/^\d{11}$/.test(udise)) notFound();
   const [school, visits] = await Promise.all([
     getSchool(ctx.supabase, udise),
@@ -66,7 +67,10 @@ export default async function SchoolPage({
     <>
       <AppHeader ctx={ctx} />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-4 pb-16">
-        <Link href="/" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          href={`/?term=${term}${returnCluster !== "all" ? `&cluster=${encodeURIComponent(returnCluster)}` : ""}`}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ChevronLeft className="size-4" aria-hidden /> All schools
         </Link>
         <SchoolDetailsCard school={school} />
@@ -76,6 +80,7 @@ export default async function SchoolPage({
             key={`${term}-${initial?.visit.id ?? "new"}`}
             udise={udise}
             term={term}
+            returnCluster={returnCluster}
             initial={initial}
             initialStep={initialStep}
             nsnopUrl={ctx.member.nsnop_url}

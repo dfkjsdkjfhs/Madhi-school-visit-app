@@ -122,20 +122,32 @@ export function StepPhotos({
           return;
         }
         update(item.id, { status: "uploading", progress: 0, error: undefined });
-        const reg = await apiJson<{ signedUrl?: string; alreadyUploaded?: boolean }>(`/api/visits/${visitId}/photos`, {
-          method: "POST",
-          body: JSON.stringify({ id: item.id, name: item.name, type: item.type, size: item.size }),
-        });
-        if (!reg.alreadyUploaded && reg.signedUrl) {
-          await putToSignedUrl(reg.signedUrl, blob, item.type, (p) => update(item.id, { progress: p }));
-          update(item.id, { status: "verifying", progress: 1 });
-          await apiJson(`/api/visits/${visitId}/photos/${item.id}/complete`, { method: "POST" });
+        const attemptUpload = async () => {
+          const reg = await apiJson<{ signedUrl?: string; alreadyUploaded?: boolean }>(`/api/visits/${visitId}/photos`, {
+            method: "POST",
+            body: JSON.stringify({ id: item.id, name: item.name, type: item.type, size: item.size }),
+          });
+          if (!reg.alreadyUploaded && reg.signedUrl) {
+            await putToSignedUrl(reg.signedUrl, blob, item.type, (p) => update(item.id, { progress: p }));
+            update(item.id, { status: "verifying", progress: 1 });
+            await apiJson(`/api/visits/${visitId}/photos/${item.id}/complete`, { method: "POST" });
+          }
+        };
+        try {
+          await attemptUpload();
+        } catch {
+          // Automatic one-time retry on transient first-attempt network/signing glitches.
+          await new Promise((r) => setTimeout(r, 350));
+          await attemptUpload();
         }
         update(item.id, { status: "uploaded", progress: 1 });
         await localPhotos.remove(item.id).catch(() => {});
         await onServerChange();
+        toast.success(`Uploaded ${item.name}`);
       } catch (e) {
-        update(item.id, { status: "failed", error: e instanceof Error ? e.message : "Upload failed" });
+        const msg = e instanceof Error ? e.message : "Upload failed";
+        update(item.id, { status: "failed", error: msg });
+        toast.error(`${item.name}: ${msg}`);
       } finally {
         inFlight.current.delete(item.id);
       }
@@ -155,10 +167,10 @@ export function StepPhotos({
     onUnregisteredChange(items.filter((i) => i.status !== "uploaded" && !serverIds.has(i.id)).length);
   }, [items, serverIds, onUnregisteredChange]);
 
-  async function addFiles(list: FileList | null) {
-    if (!list?.length) return;
+  async function addFiles(files: File[]) {
+    if (!files.length) return;
     const added: LocalItem[] = [];
-    for (const file of Array.from(list)) {
+    for (const file of files) {
       const rawType = inferContentType(file);
       if (!ALLOWED_PHOTO_TYPES.includes(rawType)) {
         toast.error(`${file.name}: only JPEG, PNG, WebP or HEIC photos can be added`);
@@ -258,8 +270,9 @@ export function StepPhotos({
             tabIndex={-1}
             aria-hidden
             onChange={(e) => {
-              void addFiles(e.target.files);
+              const files = e.target.files ? Array.from(e.target.files) : [];
               e.target.value = "";
+              void addFiles(files);
             }}
           />
           <input
@@ -271,8 +284,9 @@ export function StepPhotos({
             tabIndex={-1}
             aria-hidden
             onChange={(e) => {
-              void addFiles(e.target.files);
+              const files = e.target.files ? Array.from(e.target.files) : [];
               e.target.value = "";
+              void addFiles(files);
             }}
           />
           <p className="text-xs text-muted-foreground">

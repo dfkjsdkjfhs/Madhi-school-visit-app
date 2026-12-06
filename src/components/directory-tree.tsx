@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusFilter } from "@/components/summary-cards";
 import type { DirectorySchool, DirectoryTree as Tree } from "@/lib/data";
@@ -12,35 +13,25 @@ import type { TermNumber } from "@/lib/types";
 
 type GroupMode = "cluster" | "brte";
 
-function Section({
+function BrteSection({
   title,
   meta,
-  level,
-  labelOverride,
-  defaultOpen,
   forceOpen,
   children,
 }: {
   title: string;
   meta?: string;
-  level: 0 | 1 | 2;
-  labelOverride?: string;
-  defaultOpen?: boolean;
   forceOpen?: boolean;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(Boolean(defaultOpen));
+  const [open, setOpen] = useState(false);
   const isOpen = forceOpen || open;
-  const label = labelOverride ?? ["District", "Block", "Cluster"][level];
   return (
     <Collapsible open={isOpen} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        className="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-        style={{ paddingLeft: `${0.5 + level * 0.75}rem` }}
-      >
+      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
         {isOpen ? <ChevronDown className="size-4 shrink-0" aria-hidden /> : <ChevronRight className="size-4 shrink-0" aria-hidden />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+          <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">BRTE</span>
           <span className="block truncate font-medium">{title}</span>
         </span>
         {meta && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{meta}</span>}
@@ -50,13 +41,22 @@ function Section({
   );
 }
 
-function SchoolList({ schools, term }: { schools: DirectorySchool[]; term: TermNumber }) {
+function SchoolList({
+  schools,
+  term,
+  clusterId,
+}: {
+  schools: DirectorySchool[];
+  term: TermNumber;
+  clusterId?: string;
+}) {
+  const clusterQs = clusterId && clusterId !== "all" ? `&cluster=${encodeURIComponent(clusterId)}` : "";
   return (
-    <ul className="pb-1 pl-5">
+    <ul className="divide-y">
       {schools.map((s) => (
         <li key={s.udise}>
           <Link
-            href={`/schools/${s.udise}?term=${term}`}
+            href={`/schools/${s.udise}?term=${term}${clusterQs}`}
             className="flex items-center gap-2 rounded-lg px-2 py-2.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span className="min-w-0 flex-1">
@@ -85,11 +85,15 @@ export function DirectoryTree({
   tree,
   term = 1,
   statusFilter = "all",
+  selectedCluster = "all",
+  onSelectCluster,
   onClearFilter,
 }: {
   tree: Tree;
   term?: TermNumber;
   statusFilter?: StatusFilter;
+  selectedCluster?: string;
+  onSelectCluster?: (clusterId: string) => void;
   onClearFilter?: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -98,7 +102,6 @@ export function DirectoryTree({
   const hasFilter = statusFilter !== "all" || Boolean(q);
 
   const filtered = useMemo(() => {
-    if (!q && statusFilter === "all") return tree;
     return tree
       .map((d) => ({
         ...d,
@@ -106,6 +109,7 @@ export function DirectoryTree({
           .map((b) => ({
             ...b,
             clusters: b.clusters
+              .filter((c) => groupBy !== "cluster" || selectedCluster === "all" || c.id === selectedCluster)
               .map((c) => ({
                 ...c,
                 schools: c.schools.filter((s) => {
@@ -124,7 +128,22 @@ export function DirectoryTree({
           .filter((b) => b.clusters.length),
       }))
       .filter((d) => d.blocks.length);
-  }, [tree, term, q, statusFilter]);
+  }, [tree, term, q, statusFilter, groupBy, selectedCluster]);
+
+  const allClusters = useMemo(
+    () =>
+      tree.flatMap((d) =>
+        d.blocks.flatMap((b) =>
+          b.clusters.map((c) => ({
+            id: c.id,
+            name: c.name,
+            done: c.schools.filter((s) => s.states[term] === "completed").length,
+            total: c.schools.length,
+          })),
+        ),
+      ),
+    [tree, term],
+  );
 
   const total = tree.reduce((n, d) => n + d.blocks.reduce((m, b) => m + b.clusters.reduce((k, c) => k + c.schools.length, 0), 0), 0);
 
@@ -182,6 +201,7 @@ export function DirectoryTree({
           </Button>
         </div>
       </div>
+
       {statusFilter !== "all" && (
         <div className="flex items-center justify-between rounded-lg border bg-accent/50 px-3 py-2 text-xs">
           <span>
@@ -194,65 +214,98 @@ export function DirectoryTree({
           )}
         </div>
       )}
-      {filtered.length === 0 && (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          {q ? `No schools match “${query}”.` : `No ${FILTER_LABELS[statusFilter as Exclude<StatusFilter, "all">].toLowerCase()} schools.`}
-        </p>
-      )}
-      <div className="rounded-xl border bg-card p-1">
-        {filtered.map((d) => (
-          <Section key={d.id} title={d.name} level={0} defaultOpen forceOpen={hasFilter}>
-            {d.blocks.map((b) => {
-              if (groupBy === "cluster") {
+
+      {tree.map((d) => (
+        <div key={d.id} className="space-y-3 rounded-xl border bg-card p-3">
+          <div className="flex flex-wrap items-center gap-2 border-b pb-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-primary/15 px-2.5 py-1 text-xs font-semibold text-foreground">
+              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">District</span>
+              {d.name}
+            </span>
+            {d.blocks.map((b) => (
+              <span
+                key={b.id}
+                className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground"
+              >
+                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Block</span>
+                {b.name}
+              </span>
+            ))}
+          </div>
+
+          {groupBy === "cluster" && (
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-muted-foreground">Cluster</span>
+              <Select
+                aria-label="Select cluster"
+                value={selectedCluster}
+                onChange={(e) => onSelectCluster?.(e.target.value)}
+              >
+                <option value="all">All clusters ({allClusters.length})</option>
+                {allClusters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.done}/{c.total} done)
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+
+          {filtered.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {q ? `No schools match “${query}”.` : "No schools match the selected filters."}
+            </p>
+          ) : (
+            filtered.map((fd) =>
+              fd.blocks.map((b) => {
+                if (groupBy === "cluster") {
+                  const schoolsInCluster = b.clusters.flatMap((c) => c.schools);
+                  return (
+                    <SchoolList
+                      key={b.id}
+                      schools={schoolsInCluster}
+                      term={term}
+                      clusterId={selectedCluster}
+                    />
+                  );
+                }
+
+                const brteGroups = new Map<string, { id: string; name: string; schools: DirectorySchool[] }>();
+                for (const c of b.clusters) {
+                  for (const s of c.schools) {
+                    const key = s.brte?.id ?? "unassigned";
+                    const name = s.brte?.name ?? "Unassigned BRTE";
+                    const entry = brteGroups.get(key) ?? { id: key, name, schools: [] };
+                    entry.schools.push(s);
+                    brteGroups.set(key, entry);
+                  }
+                }
+                const groups = [...brteGroups.values()].sort((a, b) => a.name.localeCompare(b.name));
+
                 return (
-                  <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${b.clusters.length} clusters`}>
-                    {b.clusters.map((c) => {
-                      const done = c.schools.filter((s) => s.states[term] === "completed").length;
+                  <div key={b.id} className="space-y-1">
+                    {groups.map((g) => {
+                      const done = g.schools.filter((s) => s.states[term] === "completed").length;
                       return (
-                        <Section key={c.id} title={c.name} level={2} forceOpen={hasFilter} meta={`${done}/${c.schools.length} done`}>
-                          <SchoolList schools={c.schools} term={term} />
-                        </Section>
+                        <BrteSection
+                          key={g.id}
+                          title={g.name}
+                          forceOpen={hasFilter}
+                          meta={`${done}/${g.schools.length} done`}
+                        >
+                          <div className="pl-4">
+                            <SchoolList schools={g.schools} term={term} />
+                          </div>
+                        </BrteSection>
                       );
                     })}
-                  </Section>
+                  </div>
                 );
-              }
-
-              const brteGroups = new Map<string, { id: string; name: string; schools: DirectorySchool[] }>();
-              for (const c of b.clusters) {
-                for (const s of c.schools) {
-                  const key = s.brte?.id ?? "unassigned";
-                  const name = s.brte?.name ?? "Unassigned BRTE";
-                  const entry = brteGroups.get(key) ?? { id: key, name, schools: [] };
-                  entry.schools.push(s);
-                  brteGroups.set(key, entry);
-                }
-              }
-              const groups = [...brteGroups.values()].sort((a, b) => a.name.localeCompare(b.name));
-
-              return (
-                <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${groups.length} BRTEs`}>
-                  {groups.map((g) => {
-                    const done = g.schools.filter((s) => s.states[term] === "completed").length;
-                    return (
-                      <Section
-                        key={g.id}
-                        title={g.name}
-                        level={2}
-                        labelOverride="BRTE"
-                        forceOpen={hasFilter}
-                        meta={`${done}/${g.schools.length} done`}
-                      >
-                        <SchoolList schools={g.schools} term={term} />
-                      </Section>
-                    );
-                  })}
-                </Section>
-              );
-            })}
-          </Section>
-        ))}
-      </div>
+              }),
+            )
+          )}
+        </div>
+      ))}
     </div>
   );
 }

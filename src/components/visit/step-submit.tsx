@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, LocateFixed, LogOut, MapPin, Send, X } from "lucide-react";
 import { toast } from "sonner";
@@ -15,15 +16,18 @@ export function StepSubmit({
   visit,
   issues,
   editable,
+  returnCluster = "all",
   onVisit,
   goToStep,
 }: {
   visit: VisitRow;
   issues: SubmissionIssue[];
   editable: boolean;
+  returnCluster?: string;
   onVisit: (v: VisitRow) => void;
   goToStep: (n: number) => void;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +80,13 @@ export function StepSubmit({
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
   }, [visit.udise, visit.term]);
+
+  const closeNearbyAndRedirect = useCallback(() => {
+    setNearbyModalOpen(false);
+    const term = visit.term ?? 1;
+    const clusterQs = returnCluster !== "all" ? `&cluster=${encodeURIComponent(returnCluster)}` : "";
+    router.push(`/?term=${term}${clusterQs}`);
+  }, [router, visit.term, returnCluster]);
 
   async function submit() {
     if (busy !== null) return;
@@ -140,7 +151,9 @@ export function StepSubmit({
                 <LocateFixed className="size-4" aria-hidden /> Nearby Schools
               </Button>
               <Button asChild variant="outline" className="h-11">
-                <Link href="/">Back to dashboard</Link>
+                <Link href={`/?term=${visit.term ?? 1}${returnCluster !== "all" ? `&cluster=${encodeURIComponent(returnCluster)}` : ""}`}>
+                  Back to Term {visit.term ?? 1} list
+                </Link>
               </Button>
             </div>
           </div>
@@ -194,7 +207,7 @@ export function StepSubmit({
           role="dialog"
           aria-modal="true"
           aria-labelledby="nearby-dialog-title"
-          onClick={() => setNearbyModalOpen(false)}
+          onClick={closeNearbyAndRedirect}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
         >
           <div
@@ -217,7 +230,7 @@ export function StepSubmit({
                 variant="ghost"
                 size="icon"
                 aria-label="Close nearby schools"
-                onClick={() => setNearbyModalOpen(false)}
+                onClick={closeNearbyAndRedirect}
               >
                 <X className="size-4" aria-hidden />
               </Button>
@@ -287,7 +300,7 @@ export function StepSubmit({
               </ul>
             )}
 
-            <Button type="button" variant="outline" className="w-full" onClick={() => setNearbyModalOpen(false)}>
+            <Button type="button" variant="outline" className="w-full" onClick={closeNearbyAndRedirect}>
               Close
             </Button>
           </div>

@@ -11,12 +11,20 @@ function firstName(displayName: string | null | undefined) {
   return clean || null;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ term?: string; cluster?: string }>;
+}) {
   const ctx = await requireMember();
-  const [{ tree, countsByTerm, overallCounts }, submittedReports] = await Promise.all([
+  const [{ term, cluster }, { tree, countsByTerm, overallCounts }, submittedReports] = await Promise.all([
+    searchParams,
     getDirectory(ctx.supabase),
     listRecentSubmittedVisits(ctx.supabase),
   ]);
+
+  const initialTerm = term === "1" || term === "2" || term === "3" ? term : "overall";
+  const initialCluster = cluster?.trim() || "all";
 
   let unmatched = 0;
   if (ctx.role === "admin") {
@@ -39,6 +47,8 @@ export default async function DashboardPage() {
         )}
         <DashboardClient
           greetingName={name}
+          initialTerm={initialTerm}
+          initialCluster={initialCluster}
           tree={tree}
           countsByTerm={countsByTerm}
           overallCounts={overallCounts}

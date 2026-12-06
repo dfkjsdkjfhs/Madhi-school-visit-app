@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -16,28 +17,37 @@ export type AuthContext = {
 /**
  * Supabase auth (email/password or Google) proves identity; single-user
  * email lock (AUTHORIZED_USER_EMAIL) + public.members decide access.
- * Returns null when not signed in, "forbidden" when signed in without access.
+ * Cached per request to avoid duplicate auth/member round-trips.
  */
-export async function getAuthContext(): Promise<AuthContext | null | "forbidden"> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null | "forbidden"> => {
   const supabase = await createClient();
   const { data: userData } = await supabase.auth.getUser();
   const user = userData.user;
   if (!user) return null;
   const email = (user.email ?? "").trim().toLowerCase();
+  if (!user.email_confirmed_at) return "forbidden";
   if (serverEnv.authorizedUserEmail && email !== serverEnv.authorizedUserEmail) {
     return "forbidden";
   }
-  const [{ data: role }, { data: member }] = await Promise.all([
-    supabase.rpc("current_member_role"),
-    supabase
-      .from("members")
-      .select("email, role, display_name, nsnop_url")
-      .eq("email", email)
-      .maybeSingle(),
-  ]);
-  if (!role || !member) return "forbidden";
-  return { supabase, userId: user.id, email: user.email ?? "", role: role as MemberRole, member: member as Member };
-}
+  const { data: member } = await supabase
+    .from("members")
+    .select("email, role, display_name, nsnop_url, active")
+    .eq("email", email)
+    .maybeSingle();
+  if (!member || !member.active) return "forbidden";
+  return {
+    supabase,
+    userId: user.id,
+    email: user.email ?? "",
+    role: member.role as MemberRole,
+    member: {
+      email: member.email,
+      role: member.role as MemberRole,
+      display_name: member.display_name,
+      nsnop_url: member.nsnop_url,
+    },
+  };
+});
 
 /** For pages: redirects to sign-in or the not-authorized page. */
 export async function requireMember(): Promise<AuthContext> {

@@ -32,18 +32,23 @@ function termBadgeProps(state: SchoolVisitState) {
 
 export function DashboardClient({
   greetingName,
+  initialTerm = "overall",
+  initialCluster = "all",
   tree,
   countsByTerm,
   overallCounts,
   submittedReports,
 }: {
   greetingName: string | null;
+  initialTerm?: TermSelection;
+  initialCluster?: string;
   tree: Tree;
   countsByTerm: Record<TermNumber, TermCounts>;
   overallCounts: TermCounts;
   submittedReports: RecentVisit[];
 }) {
-  const [selectedTerm, setSelectedTerm] = useState<TermSelection>("overall");
+  const [selectedTerm, setSelectedTerm] = useState<TermSelection>(initialTerm);
+  const [selectedCluster, setSelectedCluster] = useState<string>(initialCluster);
   const [overallQuery, setOverallQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tab, setTab] = useState<"directory" | "nearby" | "reports">("directory");
@@ -129,12 +134,26 @@ export function DashboardClient({
     return out;
   }, [tree, overallQuery]);
 
+  function syncUrl(nextTerm: TermSelection, nextCluster: string) {
+    const params = new URLSearchParams();
+    if (nextTerm !== "overall") params.set("term", nextTerm);
+    if (nextCluster !== "all") params.set("cluster", nextCluster);
+    const qs = params.toString();
+    window.history.replaceState(null, "", qs ? `/?${qs}` : "/");
+  }
+
   function selectTerm(next: TermSelection) {
     setSelectedTerm(next);
     setStatusFilter("all");
     if (next !== "overall") {
       setTab("directory");
     }
+    syncUrl(next, selectedCluster);
+  }
+
+  function selectCluster(clusterId: string) {
+    setSelectedCluster(clusterId);
+    syncUrl(selectedTerm, clusterId);
   }
 
   return (
@@ -311,6 +330,8 @@ export function DashboardClient({
                 tree={tree}
                 term={activeTerm}
                 statusFilter={statusFilter}
+                selectedCluster={selectedCluster}
+                onSelectCluster={selectCluster}
                 onClearFilter={() => setStatusFilter("all")}
               />
             )}

@@ -18,6 +18,7 @@ import type { KoboSummary, ServerPhoto, VisitState } from "./types";
 export type VisitFlowProps = {
   udise: string;
   term?: TermNumber;
+  returnCluster?: string;
   initial: VisitState | null;
   initialStep: number;
   nsnopUrl: string | null;
@@ -33,7 +34,7 @@ function withStep(pathname: string, n: number) {
   return `${pathname}?${params.toString()}`;
 }
 
-export function VisitFlow({ udise, term = 1, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
+export function VisitFlow({ udise, term = 1, returnCluster = "all", initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [visit, setVisit] = useState<VisitRow | null>(initial?.visit ?? null);
@@ -158,6 +159,7 @@ export function VisitFlow({ udise, term = 1, initial, initialStep, nsnopUrl, kob
               visit={visit}
               issues={issues}
               editable={editable}
+              returnCluster={returnCluster}
               onVisit={(v) => {
                 setVisit(v);
                 if (v.status === "submitted") router.refresh();
