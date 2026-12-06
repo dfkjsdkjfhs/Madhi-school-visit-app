@@ -14,8 +14,12 @@ import { apiJson } from "@/lib/photos/upload";
 import type { TermNumber } from "@/lib/types";
 import { formatIST } from "@/lib/visits/time";
 import type { SchoolVisitState } from "@/lib/visits/progress";
+import { cn } from "@/lib/utils";
 
 type TermSelection = "overall" | "1" | "2" | "3";
+
+const TAB_ACTIVE_CLASS =
+  "bg-[#23211d] text-[#fffdf7] hover:bg-[#23211d]/90 dark:bg-[#e7e2d8] dark:text-[#151515] dark:hover:bg-[#e7e2d8]/90";
 
 const TERM_DESCRIPTION: Record<TermSelection, string> = {
   overall: "Here are the details you need to know about the overall progress.",
@@ -298,7 +302,8 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={tab === "directory"}
                 size="sm"
-                variant={tab === "directory" ? "default" : "ghost"}
+                variant="ghost"
+                className={cn(tab === "directory" && TAB_ACTIVE_CLASS)}
                 onClick={() => setTab("directory")}
               >
                 School Directory
@@ -308,7 +313,8 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={tab === "nearby"}
                 size="sm"
-                variant={tab === "nearby" ? "default" : "ghost"}
+                variant="ghost"
+                className={cn(tab === "nearby" && TAB_ACTIVE_CLASS)}
                 onClick={() => setTab("nearby")}
               >
                 Nearby Schools
@@ -318,7 +324,8 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={tab === "reports"}
                 size="sm"
-                variant={tab === "reports" ? "default" : "ghost"}
+                variant="ghost"
+                className={cn(tab === "reports" && TAB_ACTIVE_CLASS)}
                 onClick={() => setTab("reports")}
               >
                 Submitted Reports ({termReports.length})

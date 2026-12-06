@@ -5,33 +5,48 @@ import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusFilter } from "@/components/summary-cards";
 import type { DirectorySchool, DirectoryTree as Tree } from "@/lib/data";
 import type { TermNumber } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type GroupMode = "cluster" | "brte";
 
-function BrteSection({
+const TAB_ACTIVE_CLASS =
+  "bg-[#23211d] text-[#fffdf7] hover:bg-[#23211d]/90 dark:bg-[#e7e2d8] dark:text-[#151515] dark:hover:bg-[#e7e2d8]/90";
+
+function GroupAccordion({
+  kindLabel,
   title,
   meta,
+  defaultOpen,
   forceOpen,
+  onOpenChange,
   children,
 }: {
+  kindLabel: string;
   title: string;
   meta?: string;
+  defaultOpen?: boolean;
   forceOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(defaultOpen));
   const isOpen = forceOpen || open;
   return (
-    <Collapsible open={isOpen} onOpenChange={setOpen}>
+    <Collapsible
+      open={isOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
+    >
       <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
         {isOpen ? <ChevronDown className="size-4 shrink-0" aria-hidden /> : <ChevronRight className="size-4 shrink-0" aria-hidden />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">BRTE</span>
+          <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kindLabel}</span>
           <span className="block truncate font-medium">{title}</span>
         </span>
         {meta && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{meta}</span>}
@@ -52,7 +67,7 @@ function SchoolList({
 }) {
   const clusterQs = clusterId && clusterId !== "all" ? `&cluster=${encodeURIComponent(clusterId)}` : "";
   return (
-    <ul className="divide-y">
+    <ul className="divide-y pl-4">
       {schools.map((s) => (
         <li key={s.udise}>
           <Link
@@ -102,6 +117,7 @@ export function DirectoryTree({
   const hasFilter = statusFilter !== "all" || Boolean(q);
 
   const filtered = useMemo(() => {
+    if (!q && statusFilter === "all") return tree;
     return tree
       .map((d) => ({
         ...d,
@@ -109,7 +125,6 @@ export function DirectoryTree({
           .map((b) => ({
             ...b,
             clusters: b.clusters
-              .filter((c) => groupBy !== "cluster" || selectedCluster === "all" || c.id === selectedCluster)
               .map((c) => ({
                 ...c,
                 schools: c.schools.filter((s) => {
@@ -128,22 +143,7 @@ export function DirectoryTree({
           .filter((b) => b.clusters.length),
       }))
       .filter((d) => d.blocks.length);
-  }, [tree, term, q, statusFilter, groupBy, selectedCluster]);
-
-  const allClusters = useMemo(
-    () =>
-      tree.flatMap((d) =>
-        d.blocks.flatMap((b) =>
-          b.clusters.map((c) => ({
-            id: c.id,
-            name: c.name,
-            done: c.schools.filter((s) => s.states[term] === "completed").length,
-            total: c.schools.length,
-          })),
-        ),
-      ),
-    [tree, term],
-  );
+  }, [tree, term, q, statusFilter]);
 
   const total = tree.reduce((n, d) => n + d.blocks.reduce((m, b) => m + b.clusters.reduce((k, c) => k + c.schools.length, 0), 0), 0);
 
@@ -184,8 +184,8 @@ export function DirectoryTree({
           <Button
             type="button"
             size="sm"
-            variant={groupBy === "cluster" ? "default" : "ghost"}
-            className="h-9 flex-1 sm:flex-initial"
+            variant="ghost"
+            className={cn("h-9 flex-1 sm:flex-initial", groupBy === "cluster" && TAB_ACTIVE_CLASS)}
             onClick={() => setGroupBy("cluster")}
           >
             Cluster
@@ -193,8 +193,8 @@ export function DirectoryTree({
           <Button
             type="button"
             size="sm"
-            variant={groupBy === "brte" ? "default" : "ghost"}
-            className="h-9 flex-1 sm:flex-initial"
+            variant="ghost"
+            className={cn("h-9 flex-1 sm:flex-initial", groupBy === "brte" && TAB_ACTIVE_CLASS)}
             onClick={() => setGroupBy("brte")}
           >
             BRTE
@@ -233,24 +233,6 @@ export function DirectoryTree({
             ))}
           </div>
 
-          {groupBy === "cluster" && (
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium text-muted-foreground">Cluster</span>
-              <Select
-                aria-label="Select cluster"
-                value={selectedCluster}
-                onChange={(e) => onSelectCluster?.(e.target.value)}
-              >
-                <option value="all">All clusters ({allClusters.length})</option>
-                {allClusters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.done}/{c.total} done)
-                  </option>
-                ))}
-              </Select>
-            </label>
-          )}
-
           {filtered.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {q ? `No schools match “${query}”.` : "No schools match the selected filters."}
@@ -259,14 +241,28 @@ export function DirectoryTree({
             filtered.map((fd) =>
               fd.blocks.map((b) => {
                 if (groupBy === "cluster") {
-                  const schoolsInCluster = b.clusters.flatMap((c) => c.schools);
                   return (
-                    <SchoolList
-                      key={b.id}
-                      schools={schoolsInCluster}
-                      term={term}
-                      clusterId={selectedCluster}
-                    />
+                    <div key={b.id} className="space-y-1">
+                      {b.clusters.map((c) => {
+                        const done = c.schools.filter((s) => s.states[term] === "completed").length;
+                        return (
+                          <GroupAccordion
+                            key={c.id}
+                            kindLabel="Cluster"
+                            title={c.name}
+                            defaultOpen={selectedCluster === c.id}
+                            forceOpen={hasFilter}
+                            onOpenChange={(isOpen) => {
+                              if (isOpen) onSelectCluster?.(c.id);
+                              else if (selectedCluster === c.id) onSelectCluster?.("all");
+                            }}
+                            meta={`${done}/${c.schools.length} done`}
+                          >
+                            <SchoolList schools={c.schools} term={term} clusterId={c.id} />
+                          </GroupAccordion>
+                        );
+                      })}
+                    </div>
                   );
                 }
 
@@ -287,16 +283,15 @@ export function DirectoryTree({
                     {groups.map((g) => {
                       const done = g.schools.filter((s) => s.states[term] === "completed").length;
                       return (
-                        <BrteSection
+                        <GroupAccordion
                           key={g.id}
+                          kindLabel="BRTE"
                           title={g.name}
                           forceOpen={hasFilter}
                           meta={`${done}/${g.schools.length} done`}
                         >
-                          <div className="pl-4">
-                            <SchoolList schools={g.schools} term={term} />
-                          </div>
-                        </BrteSection>
+                          <SchoolList schools={g.schools} term={term} />
+                        </GroupAccordion>
                       );
                     })}
                   </div>
