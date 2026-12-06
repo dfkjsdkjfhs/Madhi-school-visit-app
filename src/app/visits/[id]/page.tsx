@@ -36,10 +36,9 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-lg font-semibold">Visit {visit.visit_ref}</h1>
+            <h1 className="text-lg font-semibold">Submitted Visit (Term {visit.term ?? 1})</h1>
             <p className="text-sm text-muted-foreground">
-              {visit.status === "submitted" ? `Submitted ${formatIST(visit.submitted_at)}` : "In progress"}
-              {snap?.recordedBy ? ` · ${snap.recordedBy}` : ""}
+              {visit.status === "submitted" ? `Submitted ${formatIST(visit.submitted_at)}` : "In progress"} · Harish - Senior Resource Person
             </p>
           </div>
           {visit.status === "submitted" && <DownloadReportButton visitId={visit.id} className="h-11" />}
@@ -56,7 +55,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
           {kobo.length === 0 ? <p className="text-sm text-muted-foreground">No responses received.</p> : (
             <ul className="space-y-1 text-sm">
               {kobo.map((k) => (
-                <li key={k.id}>{humanizeVisitType(k.visit_type)} · submitted {formatIST(k.kobo_submitted_at ?? k.received_at)} · Kobo #{k.submission_id}</li>
+                <li key={k.id}>{humanizeVisitType(k.visit_type)} · submitted {formatIST(k.kobo_submitted_at ?? k.received_at)}</li>
               ))}
             </ul>
           )}

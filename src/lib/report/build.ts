@@ -188,7 +188,7 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   );
 
   w.heading("Visit");
-  w.field("Recorded by", "Senior Resource Person");
+  w.field("Recorded by", "Harish - Senior Resource Person");
   w.field("Check-in", formatIST(data.visit.checkInAt));
   w.field("Check-out", formatIST(data.visit.checkOutAt));
   w.field("Duration", formatDuration(durationMs(data.visit.checkInAt, data.visit.checkOutAt)));

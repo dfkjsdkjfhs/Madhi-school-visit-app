@@ -151,7 +151,7 @@ export function StepClassroom({
                 <div>
                   <div className="font-medium">Received · {s.visitType}</div>
                   <div className="text-muted-foreground">
-                    Submitted {formatIST(s.submittedAt ?? s.receivedAt)} · Kobo #{s.submissionId}
+                    Submitted {formatIST(s.submittedAt ?? s.receivedAt)}
                   </div>
                 </div>
               </li>
