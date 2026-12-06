@@ -54,6 +54,7 @@ export type VisitRow = {
   vallamai_option: VallamaiOptionId | null;
   vallamai_item_ids: string[];
   vallamai_list_version: string | null;
+  vallamai_other?: { brte?: string; teachers?: string } | null;
   submission_snapshot: unknown;
   created_at: string;
 };

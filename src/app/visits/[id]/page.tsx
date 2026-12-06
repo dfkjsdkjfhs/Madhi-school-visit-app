@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { DownloadReportButton } from "@/components/download-report-button";
+import { EditVisitButton } from "@/components/edit-visit-button";
 import { getVallamaiOption } from "@/config/vallamai";
 import { requireMember } from "@/lib/auth";
 import { getSchool, getVisitBundle, signPhotoUrls } from "@/lib/data";
@@ -41,7 +42,14 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
               {visit.status === "submitted" ? `Submitted ${formatIST(visit.submitted_at)}` : "In progress"} · Harish - Senior Resource Person
             </p>
           </div>
-          {visit.status === "submitted" && <DownloadReportButton visitId={visit.id} className="h-11" />}
+          {visit.status === "submitted" && (
+            <div className="flex flex-wrap gap-2">
+              {visit.recorded_by === ctx.userId && (
+                <EditVisitButton visitId={visit.id} udise={visit.udise} term={visit.term ?? 1} />
+              )}
+              <DownloadReportButton visitId={visit.id} className="h-11" />
+            </div>
+          )}
         </div>
 
         <dl className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4 text-sm sm:grid-cols-3">

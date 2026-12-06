@@ -1,6 +1,11 @@
 import type { VallamaiOptionId } from "@/lib/types";
 
-export type VallamaiItem = { id: string; label: string };
+export type VallamaiItem = {
+  id: string;
+  label: string;
+  parentId?: string;
+  isOther?: boolean;
+};
 export type VallamaiOption = { id: "brte" | "teachers"; label: string; items: VallamaiItem[] };
 export type VallamaiConfig = {
   /** Stored with each visit so reports show which list was used. */
@@ -15,7 +20,7 @@ export type VallamaiConfig = {
  * Keep item IDs stable once visits reference them.
  */
 export const VALLAMAI: VallamaiConfig = {
-  version: "1",
+  version: "2",
   approved: true,
   options: [
     {
@@ -27,6 +32,10 @@ export const VALLAMAI: VallamaiConfig = {
         { id: "brte.post_observation_discuss", label: "Post observation discuss" },
         { id: "brte.sharing_feedback_teacher", label: "Sharing the feedback with teacher" },
         { id: "brte.on_spot_assessment", label: "On spot assessment" },
+        { id: "brte.on_spot_assessment.grade_1", label: "Grade 1", parentId: "brte.on_spot_assessment" },
+        { id: "brte.on_spot_assessment.grade_2", label: "Grade 2", parentId: "brte.on_spot_assessment" },
+        { id: "brte.on_spot_assessment.grade_3", label: "Grade 3", parentId: "brte.on_spot_assessment" },
+        { id: "brte.other", label: "Other", isOther: true },
       ],
     },
     {
@@ -34,9 +43,13 @@ export const VALLAMAI: VallamaiConfig = {
       label: "Teachers Vallamai",
       items: [
         { id: "teachers.assessment_all_students", label: "Assessment done for all students 1, 2 and 3" },
+        { id: "teachers.assessment_all_students.grade_1", label: "Grade 1", parentId: "teachers.assessment_all_students" },
+        { id: "teachers.assessment_all_students.grade_2", label: "Grade 2", parentId: "teachers.assessment_all_students" },
+        { id: "teachers.assessment_all_students.grade_3", label: "Grade 3", parentId: "teachers.assessment_all_students" },
         { id: "teachers.analysis_student_performance", label: "Analysis student performance" },
         { id: "teachers.thulir_book_usages", label: "Thulir book usages" },
         { id: "teachers.super_drills_usages", label: "Super drills usages" },
+        { id: "teachers.other", label: "Other", isOther: true },
       ],
     },
   ],

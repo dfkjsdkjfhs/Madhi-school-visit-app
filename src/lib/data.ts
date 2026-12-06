@@ -347,7 +347,7 @@ export async function getAnalyticsData(db: Db): Promise<{ schools: AnalyticsScho
 export async function listSchoolVisits(db: Db, udise: string): Promise<VisitRow[]> {
   const res = await db
     .from("visits")
-    .select("id, udise, recorded_by, term, status, visit_ref, check_in_at, check_out_at, submitted_at, current_step, vallamai_option, vallamai_item_ids, vallamai_list_version")
+    .select("id, udise, recorded_by, term, status, visit_ref, check_in_at, check_out_at, submitted_at, current_step, vallamai_option, vallamai_item_ids, vallamai_list_version, vallamai_other")
     .eq("udise", udise)
     .order("check_in_at", { ascending: false });
   return check(res, "visits") as VisitRow[];

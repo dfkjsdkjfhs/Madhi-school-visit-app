@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { VallamaiConfig } from "@/config/vallamai";
 import { apiJson } from "@/lib/photos/upload";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type SingleOption = "brte" | "teachers";
+type OtherTextMap = { brte: string; teachers: string };
 
 function initialSelectedTypes(opt: VallamaiOptionId | null): SingleOption[] {
   if (opt === "both") return ["brte", "teachers"];
@@ -34,7 +36,7 @@ export function StepVallamai({
   visit: VisitRow;
   config: VallamaiConfig;
   editable: boolean;
-  onSaved: (v: Pick<VisitRow, "vallamai_option" | "vallamai_item_ids">) => void;
+  onSaved: (v: Pick<VisitRow, "vallamai_option" | "vallamai_item_ids" | "vallamai_other">) => void;
 }) {
   const [selectedTypes, setSelectedTypes] = useState<SingleOption[]>(() => initialSelectedTypes(visit.vallamai_option));
   const [activeTab, setActiveTab] = useState<SingleOption>(() => {
@@ -45,6 +47,10 @@ export function StepVallamai({
     brte: visit.vallamai_item_ids.filter((id) => id.startsWith("brte.")),
     teachers: visit.vallamai_item_ids.filter((id) => id.startsWith("teachers.")),
   }));
+  const [otherText, setOtherText] = useState<OtherTextMap>(() => ({
+    brte: visit.vallamai_other?.brte ?? "",
+    teachers: visit.vallamai_other?.teachers ?? "",
+  }));
   const [save, setSave] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -53,15 +59,17 @@ export function StepVallamai({
   const combinedOption = toOptionId(selectedTypes);
   const combinedItems = selectedTypes.flatMap((t) => drafts[t] ?? []);
 
-  async function persist(opt: VallamaiOptionId, itemIds: string[]) {
+  async function persist(opt: VallamaiOptionId, itemIds: string[], other: OtherTextMap) {
     const mine = ++seq.current;
     setSave("saving");
     setError(null);
     try {
-      const { visit: saved } = await apiJson<{ visit: Pick<VisitRow, "vallamai_option" | "vallamai_item_ids"> }>(
-        `/api/visits/${visit.id}/vallamai`,
-        { method: "PUT", body: JSON.stringify({ option: opt, itemIds }) },
-      );
+      const { visit: saved } = await apiJson<{
+        visit: Pick<VisitRow, "vallamai_option" | "vallamai_item_ids" | "vallamai_other">;
+      }>(`/api/visits/${visit.id}/vallamai`, {
+        method: "PUT",
+        body: JSON.stringify({ option: opt, itemIds, otherText: other }),
+      });
       if (mine === seq.current) {
         setSave("saved");
         onSaved(saved);
@@ -74,10 +82,10 @@ export function StepVallamai({
     }
   }
 
-  function schedule(opt: VallamaiOptionId | null, itemIds: string[], delay = 500) {
+  function schedule(opt: VallamaiOptionId | null, itemIds: string[], other: OtherTextMap, delay = 500) {
     window.clearTimeout(timer.current);
     if (!opt) return;
-    timer.current = window.setTimeout(() => void persist(opt, itemIds), delay);
+    timer.current = window.setTimeout(() => void persist(opt, itemIds, other), delay);
   }
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -92,16 +100,27 @@ export function StepVallamai({
 
     const nextOption = toOptionId(nextTypes);
     const nextItems = nextTypes.flatMap((t) => drafts[t] ?? []);
-    if (nextOption) schedule(nextOption, nextItems, 0);
+    if (nextOption) schedule(nextOption, nextItems, otherText, 0);
   }
 
   function toggleItem(opt: SingleOption, itemId: string, checked: boolean) {
     const cur = drafts[opt] ?? [];
-    const nextOptItems = checked ? [...new Set([...cur, itemId])] : cur.filter((i) => i !== itemId);
+    const childIds = (config.options.find((o) => o.id === opt)?.items ?? [])
+      .filter((i) => i.parentId === itemId)
+      .map((i) => i.id);
+    const nextOptItems = checked
+      ? [...new Set([...cur, itemId])]
+      : cur.filter((i) => i !== itemId && !childIds.includes(i));
     const nextDrafts = { ...drafts, [opt]: nextOptItems };
     setDrafts(nextDrafts);
     const nextItems = selectedTypes.flatMap((t) => nextDrafts[t] ?? []);
-    schedule(combinedOption, nextItems);
+    schedule(combinedOption, nextItems, otherText);
+  }
+
+  function updateOtherReason(opt: SingleOption, value: string) {
+    const nextOther = { ...otherText, [opt]: value };
+    setOtherText(nextOther);
+    schedule(combinedOption, combinedItems, nextOther);
   }
 
   const visibleOption = selectedTypes.includes(activeTab)
@@ -160,22 +179,62 @@ export function StepVallamai({
         <div className="border-t pt-5">
           <fieldset className="space-y-2">
             <legend className="mb-2 text-sm font-medium">{visibleOption.label} checklist</legend>
-            {visibleOption.items.map((item) => {
-              const id = `item-${item.id}`;
-              const itemsForOpt = drafts[visibleOption.id] ?? [];
-              return (
-                <Label key={item.id} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal leading-snug">
-                  <Checkbox
-                    id={id}
-                    checked={itemsForOpt.includes(item.id)}
-                    onCheckedChange={(c) => toggleItem(visibleOption.id, item.id, c === true)}
-                    disabled={!editable}
-                    className="mt-0.5 size-5"
-                  />
-                  <span>{item.label}</span>
-                </Label>
-              );
-            })}
+            {visibleOption.items
+              .filter((item) => !item.parentId)
+              .map((item) => {
+                const id = `item-${item.id}`;
+                const itemsForOpt = drafts[visibleOption.id] ?? [];
+                const isChecked = itemsForOpt.includes(item.id);
+                const children = visibleOption.items.filter((c) => c.parentId === item.id);
+                return (
+                  <div key={item.id} className="space-y-2 rounded-lg border p-3">
+                    <Label htmlFor={id} className="flex cursor-pointer items-start gap-3 font-normal leading-snug">
+                      <Checkbox
+                        id={id}
+                        checked={isChecked}
+                        onCheckedChange={(c) => toggleItem(visibleOption.id, item.id, c === true)}
+                        disabled={!editable}
+                        className="mt-0.5 size-5"
+                      />
+                      <span>{item.label}</span>
+                    </Label>
+                    {children.length > 0 && isChecked && (
+                      <div className="ml-8 space-y-2 border-l pl-3 pt-1">
+                        {children.map((sub) => {
+                          const subId = `item-${sub.id}`;
+                          return (
+                            <Label
+                              key={sub.id}
+                              htmlFor={subId}
+                              className="flex cursor-pointer items-center gap-2.5 text-sm font-normal"
+                            >
+                              <Checkbox
+                                id={subId}
+                                checked={itemsForOpt.includes(sub.id)}
+                                onCheckedChange={(c) => toggleItem(visibleOption.id, sub.id, c === true)}
+                                disabled={!editable}
+                                className="size-4"
+                              />
+                              <span>{sub.label}</span>
+                            </Label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {item.isOther && isChecked && (
+                      <div className="ml-8 pt-1">
+                        <Input
+                          value={otherText[visibleOption.id]}
+                          onChange={(e) => updateOtherReason(visibleOption.id, e.target.value)}
+                          placeholder="Enter reason..."
+                          disabled={!editable}
+                          className="h-10"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </fieldset>
         </div>
       )}
@@ -194,7 +253,7 @@ export function StepVallamai({
         {save === "error" && combinedOption && (
           <span role="alert" className="inline-flex flex-wrap items-center gap-2 text-destructive">
             Not saved: {error}
-            <Button size="sm" variant="outline" onClick={() => void persist(combinedOption, combinedItems)}>
+            <Button size="sm" variant="outline" onClick={() => void persist(combinedOption, combinedItems, otherText)}>
               <RotateCcw aria-hidden /> Retry
             </Button>
           </span>

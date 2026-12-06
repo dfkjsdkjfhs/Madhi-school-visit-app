@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, LocateFixed, LogOut, MapPin, Send, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, LocateFixed, LogOut, MapPin, Pencil, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DownloadReportButton } from "@/components/download-report-button";
@@ -28,7 +28,7 @@ export function StepSubmit({
   onVisit: (v: VisitRow) => void;
   goToStep: (n: number) => void;
 }) {
-  const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
+  const [busy, setBusy] = useState<"checkout" | "submit" | "reopen" | null>(null);
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nearbyModalOpen, setNearbyModalOpen] = useState(false);
@@ -88,6 +88,21 @@ export function StepSubmit({
     window.location.assign(`/?term=${targetTerm}${clusterQs}`);
   }, [visit.term, term, returnCluster]);
 
+  async function editReport() {
+    if (busy !== null) return;
+    setBusy("reopen");
+    setError(null);
+    try {
+      const { visit: v } = await apiJson<{ visit: VisitRow }>(`/api/visits/${visit.id}/reopen`, { method: "POST" });
+      onVisit(v);
+      toast.success("Report reopened for editing.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not reopen report");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function submit() {
     if (busy !== null) return;
     setBusy("submit");
@@ -145,8 +160,12 @@ export function StepSubmit({
             <p className="text-sm text-muted-foreground">
               Photos and report files will be deleted 7 days after you download this report. Your visit completion record will stay.
             </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2">
               <DownloadReportButton visitId={visit.id} className="h-11" />
+              <Button type="button" variant="outline" className="h-11" onClick={editReport} disabled={busy !== null}>
+                {busy === "reopen" ? <Loader2 className="animate-spin" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
+                Edit report
+              </Button>
               <Button type="button" variant="outline" className="h-11" onClick={openNearbyGpsPopup}>
                 <LocateFixed className="size-4" aria-hidden /> Nearby Schools
               </Button>

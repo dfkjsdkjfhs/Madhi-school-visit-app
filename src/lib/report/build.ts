@@ -215,13 +215,15 @@ export async function buildReportPdf(data: ReportData): Promise<Uint8Array> {
   if (brteItems.length > 0) {
     w.heading("BRTE Vallamai");
     for (const item of brteItems) {
-      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+      const isSub = item.id.split(".").length > 2;
+      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: isSub ? 20 : 8 });
     }
   }
   if (teacherItems.length > 0) {
     w.heading("Teachers Vallamai");
     for (const item of teacherItems) {
-      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: 8 });
+      const isSub = item.id.split(".").length > 2;
+      w.text(`[${item.selected ? "x" : " "}] ${item.label}`, { indent: isSub ? 20 : 8 });
     }
   }
   if (otherItems.length > 0 || (brteItems.length === 0 && teacherItems.length === 0)) {
