@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, LocateFixed, LogOut, MapPin, Send, X } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +26,6 @@ export function StepSubmit({
   onVisit: (v: VisitRow) => void;
   goToStep: (n: number) => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState<"checkout" | "submit" | null>(null);
   const [serverIssues, setServerIssues] = useState<SubmissionIssue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +83,8 @@ export function StepSubmit({
     setNearbyModalOpen(false);
     const term = visit.term ?? 1;
     const clusterQs = returnCluster !== "all" ? `&cluster=${encodeURIComponent(returnCluster)}` : "";
-    router.push(`/?term=${term}${clusterQs}`);
-  }, [router, visit.term, returnCluster]);
+    window.location.assign(`/?term=${term}${clusterQs}`);
+  }, [visit.term, returnCluster]);
 
   async function submit() {
     if (busy !== null) return;
