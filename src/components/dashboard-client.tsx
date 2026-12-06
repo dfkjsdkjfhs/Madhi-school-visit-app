@@ -9,25 +9,42 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import type { DirectoryTree as Tree, NearbySchool, RecentVisit, TermCounts } from "@/lib/data";
+import type { DirectorySchool, DirectoryTree as Tree, NearbySchool, RecentVisit, TermCounts } from "@/lib/data";
 import { apiJson } from "@/lib/photos/upload";
 import type { TermNumber } from "@/lib/types";
 import { formatIST } from "@/lib/visits/time";
+import type { SchoolVisitState } from "@/lib/visits/progress";
 
 type TermSelection = "overall" | "1" | "2" | "3";
 
+const TERM_DESCRIPTION: Record<TermSelection, string> = {
+  overall: "Here are the details you need to know about the overall progress.",
+  "1": "Here are the details relevant to Term 1. Explore the progress here.",
+  "2": "Here are the details relevant to Term 2. Explore the progress here.",
+  "3": "Here are the details relevant to Term 3. Explore the progress here.",
+};
+
+function termBadgeProps(state: SchoolVisitState) {
+  if (state === "completed") return { label: "Completed", className: "bg-success/15 text-success hover:bg-success/15" };
+  if (state === "in_progress") return { label: "In progress", className: "bg-warning/15 text-warning hover:bg-warning/15" };
+  return { label: "Pending", className: "bg-muted text-muted-foreground hover:bg-muted" };
+}
+
 export function DashboardClient({
+  greetingName,
   tree,
   countsByTerm,
   overallCounts,
   submittedReports,
 }: {
+  greetingName: string | null;
   tree: Tree;
   countsByTerm: Record<TermNumber, TermCounts>;
   overallCounts: TermCounts;
   submittedReports: RecentVisit[];
 }) {
   const [selectedTerm, setSelectedTerm] = useState<TermSelection>("overall");
+  const [overallQuery, setOverallQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [tab, setTab] = useState<"directory" | "nearby" | "reports">("directory");
   const [reportTermFilter, setReportTermFilter] = useState<"all" | "1" | "2" | "3">("all");
@@ -81,6 +98,34 @@ export function DashboardClient({
     });
   }, [submittedReports, reportTermFilter, reportQuery]);
 
+  const overallMatches = useMemo(() => {
+    const q = overallQuery.trim().toLowerCase();
+    if (!q) return [];
+    const out: {
+      school: DirectorySchool;
+      district: string;
+      block: string;
+      cluster: string;
+    }[] = [];
+    for (const d of tree) {
+      for (const b of d.blocks) {
+        for (const c of b.clusters) {
+          for (const s of c.schools) {
+            const hit =
+              s.name.toLowerCase().includes(q) ||
+              s.udise.includes(q) ||
+              d.name.toLowerCase().includes(q) ||
+              b.name.toLowerCase().includes(q) ||
+              c.name.toLowerCase().includes(q) ||
+              (s.brte?.name.toLowerCase().includes(q) ?? false);
+            if (hit) out.push({ school: s, district: d.name, block: b.name, cluster: c.name });
+          }
+        }
+      }
+    }
+    return out;
+  }, [tree, overallQuery]);
+
   function selectTerm(next: TermSelection) {
     setSelectedTerm(next);
     setStatusFilter("all");
@@ -91,6 +136,11 @@ export function DashboardClient({
 
   return (
     <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold">{greetingName ? `Hi ${greetingName} 👋` : "Hi there 👋"}</h1>
+        <p className="text-sm text-muted-foreground">{TERM_DESCRIPTION[selectedTerm]}</p>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
         <label htmlFor="term-selector" className="text-sm font-medium">
           Viewing period
@@ -141,6 +191,57 @@ export function DashboardClient({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <label className="relative block">
+                <span className="sr-only">Search by school, NBRD/BRTE, district, or cluster</span>
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <Input
+                  value={overallQuery}
+                  onChange={(e) => setOverallQuery(e.target.value)}
+                  placeholder="Search by School, NBRD/BRTE, District, or Cluster"
+                  className="h-11 pl-9"
+                  inputMode="search"
+                />
+              </label>
+
+              {overallQuery.trim() && (
+                overallMatches.length === 0 ? (
+                  <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+                    No schools match “{overallQuery}”.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {overallMatches.map(({ school, district, cluster }) => (
+                      <li key={school.udise} className="space-y-2 rounded-xl border bg-card p-3">
+                        <div>
+                          <div className="text-sm font-medium">{school.name}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {district} · {cluster}
+                            {school.brte ? ` · ${school.brte.name}` : ""}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([1, 2, 3] as TermNumber[]).map((t) => {
+                            const badge = termBadgeProps(school.states[t]);
+                            return (
+                              <Link
+                                key={t}
+                                href={`/schools/${school.udise}?term=${t}`}
+                                className="flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 text-xs hover:bg-accent"
+                              >
+                                <span className="font-medium">Term {t}</span>
+                                <Badge className={badge.className}>{badge.label}</Badge>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
             </div>
           </section>
         </div>

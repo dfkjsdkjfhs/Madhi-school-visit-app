@@ -30,10 +30,6 @@ export default async function DashboardPage() {
     <>
       <AppHeader ctx={ctx} />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-5">
-        <div>
-          <h1 className="text-xl font-semibold">{name ? `Hi ${name} 👋` : "Hi there 👋"}</h1>
-          <p className="text-sm text-muted-foreground">Track school visits across Term 1, Term 2, and Term 3.</p>
-        </div>
         {unmatched > 0 && (
           <p role="status" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -42,6 +38,7 @@ export default async function DashboardPage() {
           </p>
         )}
         <DashboardClient
+          greetingName={name}
           tree={tree}
           countsByTerm={countsByTerm}
           overallCounts={overallCounts}
