@@ -1,27 +1,44 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Loader2, LocateFixed, MapPin } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronRight, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
 import { DirectoryTree } from "@/components/directory-tree";
+import { DownloadReportButton } from "@/components/download-report-button";
 import { SummaryCards, type StatusFilter } from "@/components/summary-cards";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { DirectoryTree as Tree, NearbySchool } from "@/lib/data";
+import { Input } from "@/components/ui/input";
+import type { DirectoryTree as Tree, NearbySchool, RecentVisit, TermCounts } from "@/lib/data";
 import { apiJson } from "@/lib/photos/upload";
+import type { TermNumber } from "@/lib/types";
+import { formatIST } from "@/lib/visits/time";
+
+type TermSelection = "overall" | "1" | "2" | "3";
 
 export function DashboardClient({
   tree,
-  counts,
+  countsByTerm,
+  overallCounts,
+  submittedReports,
 }: {
   tree: Tree;
-  counts: { total: number; completed: number; inProgress: number; remaining: number };
+  countsByTerm: Record<TermNumber, TermCounts>;
+  overallCounts: TermCounts;
+  submittedReports: RecentVisit[];
 }) {
+  const [selectedTerm, setSelectedTerm] = useState<TermSelection>("overall");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [tab, setTab] = useState<"directory" | "nearby">("directory");
+  const [tab, setTab] = useState<"directory" | "nearby" | "reports">("directory");
+  const [reportTermFilter, setReportTermFilter] = useState<"all" | "1" | "2" | "3">("all");
+  const [reportQuery, setReportQuery] = useState("");
   const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "denied" | "unavailable">("idle");
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [nearbySchools, setNearbySchools] = useState<NearbySchool[]>([]);
 
-  const locateNearby = useCallback(() => {
+  const activeTerm: TermNumber | null =
+    selectedTerm === "1" ? 1 : selectedTerm === "2" ? 2 : selectedTerm === "3" ? 3 : null;
+
+  const locateNearby = useCallback((termForQuery: TermNumber | null) => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       setGpsStatus("unavailable");
       return;
@@ -33,7 +50,8 @@ export function DashboardClient({
         const lng = pos.coords.longitude;
         setCoords({ lat, lng });
         try {
-          const res = await apiJson<{ schools: NearbySchool[] }>(`/api/schools/nearby?lat=${lat}&lng=${lng}`);
+          const qs = termForQuery ? `&term=${termForQuery}` : "";
+          const res = await apiJson<{ schools: NearbySchool[] }>(`/api/schools/nearby?lat=${lat}&lng=${lng}${qs}`);
           setNearbySchools(res.schools);
           setGpsStatus("ready");
         } catch {
@@ -49,117 +67,280 @@ export function DashboardClient({
 
   useEffect(() => {
     if (tab === "nearby" && gpsStatus === "idle") {
-      locateNearby();
+      locateNearby(activeTerm);
     }
-  }, [tab, gpsStatus, locateNearby]);
+  }, [tab, gpsStatus, activeTerm, locateNearby]);
+
+  const filteredReports = useMemo(() => {
+    const q = reportQuery.trim().toLowerCase();
+    return submittedReports.filter((r) => {
+      if (reportTermFilter !== "all" && String(r.term) !== reportTermFilter) return false;
+      if (q && !r.schoolName.toLowerCase().includes(q) && !r.udise.includes(q)) return false;
+      return true;
+    });
+  }, [submittedReports, reportTermFilter, reportQuery]);
+
+  function selectTerm(next: TermSelection) {
+    setSelectedTerm(next);
+    setStatusFilter("all");
+    if (next !== "overall") {
+      setTab("directory");
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <SummaryCards
-        counts={counts}
-        activeFilter={statusFilter}
-        onSelectFilter={(f) => {
-          setStatusFilter(f);
-          setTab("directory");
-        }}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+        <label htmlFor="term-selector" className="text-sm font-medium">
+          Viewing period
+        </label>
+        <select
+          id="term-selector"
+          value={selectedTerm}
+          onChange={(e) => selectTerm(e.target.value as TermSelection)}
+          className="h-10 min-w-44 rounded-md border bg-background px-3 text-sm font-medium"
+        >
+          <option value="overall">Overall (All 3 Terms)</option>
+          <option value="1">Term 1</option>
+          <option value="2">Term 2</option>
+          <option value="3">Term 3</option>
+        </select>
+      </div>
 
-      <div className="space-y-3">
-        <div className="inline-flex rounded-lg border bg-card p-1" role="tablist" aria-label="Dashboard sections">
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === "directory"}
-            size="sm"
-            variant={tab === "directory" ? "default" : "ghost"}
-            onClick={() => setTab("directory")}
-          >
-            School directory
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === "nearby"}
-            size="sm"
-            variant={tab === "nearby" ? "default" : "ghost"}
-            onClick={() => setTab("nearby")}
-          >
-            Nearby Schools
-          </Button>
-        </div>
+      {activeTerm === null ? (
+        <div className="space-y-6">
+          <SummaryCards counts={overallCounts} totalLabel="Total Visits" interactive={false} />
 
-        {tab === "directory" ? (
-          <DirectoryTree tree={tree} statusFilter={statusFilter} onClearFilter={() => setStatusFilter("all")} />
-        ) : (
-          <div className="space-y-3 rounded-xl border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold">Nearby Schools</h2>
-                <p className="text-xs text-muted-foreground">
-                  Uses your device&apos;s current GPS location to find remaining unvisited schools closest to you.
-                </p>
+          <section aria-labelledby="term-breakdown-heading" className="space-y-3">
+            <h2 id="term-breakdown-heading" className="text-sm font-semibold">
+              Progress by Term
+            </h2>
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <div className="grid grid-cols-4 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+                <span>Term</span>
+                <span className="text-right">Completed</span>
+                <span className="text-right">In Progress</span>
+                <span className="text-right">Remaining</span>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={locateNearby} disabled={gpsStatus === "locating"}>
-                <LocateFixed className="size-3.5" aria-hidden />
-                {gpsStatus === "locating" ? "Locating…" : "Refresh GPS"}
+              {([1, 2, 3] as TermNumber[]).map((t) => {
+                const c = countsByTerm[t];
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => selectTerm(String(t) as TermSelection)}
+                    className="grid w-full grid-cols-4 items-center border-b px-3 py-3 text-left text-sm last:border-b-0 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="flex items-center gap-1 font-medium">
+                      Term {t} <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+                    </span>
+                    <span className="text-right font-semibold tabular-nums text-success">{c.completed}</span>
+                    <span className="text-right font-semibold tabular-nums text-warning">{c.inProgress}</span>
+                    <span className="text-right font-semibold tabular-nums text-muted-foreground">{c.remaining}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <SummaryCards
+            counts={countsByTerm[activeTerm]}
+            totalLabel="Total schools"
+            activeFilter={statusFilter}
+            onSelectFilter={(f) => {
+              setStatusFilter(f);
+              setTab("directory");
+            }}
+          />
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1 rounded-lg border bg-card p-1" role="tablist" aria-label="Dashboard sections">
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={tab === "directory"}
+                size="sm"
+                variant={tab === "directory" ? "default" : "ghost"}
+                onClick={() => setTab("directory")}
+              >
+                School Directory
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={tab === "nearby"}
+                size="sm"
+                variant={tab === "nearby" ? "default" : "ghost"}
+                onClick={() => setTab("nearby")}
+              >
+                Nearby Schools
+              </Button>
+              <Button
+                type="button"
+                role="tab"
+                aria-selected={tab === "reports"}
+                size="sm"
+                variant={tab === "reports" ? "default" : "ghost"}
+                onClick={() => setTab("reports")}
+              >
+                Submitted Reports ({submittedReports.length})
               </Button>
             </div>
 
-            {gpsStatus === "locating" && (
-              <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden /> Requesting GPS location and finding nearby schools…
-              </p>
+            {tab === "directory" && (
+              <DirectoryTree
+                tree={tree}
+                term={activeTerm}
+                statusFilter={statusFilter}
+                onClearFilter={() => setStatusFilter("all")}
+              />
             )}
-            {gpsStatus === "denied" && (
-              <div className="space-y-2 rounded-lg border border-dashed p-4 text-sm">
-                <p className="font-medium">Location access is needed</p>
-                <p className="text-xs text-muted-foreground">
-                  Please allow location access in your browser settings, then tap <strong>Refresh GPS</strong> to sort unvisited schools by distance from where you are now.
-                </p>
+
+            {tab === "nearby" && (
+              <div className="space-y-3 rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold">Nearby Schools (Term {activeTerm})</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Uses your device&apos;s current GPS location to find unvisited Term {activeTerm} schools closest to you.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => locateNearby(activeTerm)}
+                    disabled={gpsStatus === "locating"}
+                  >
+                    <LocateFixed className="size-3.5" aria-hidden />
+                    {gpsStatus === "locating" ? "Locating…" : "Refresh GPS"}
+                  </Button>
+                </div>
+
+                {gpsStatus === "locating" && (
+                  <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" aria-hidden /> Requesting GPS location and finding nearby schools…
+                  </p>
+                )}
+                {gpsStatus === "denied" && (
+                  <div className="space-y-2 rounded-lg border border-dashed p-4 text-sm">
+                    <p className="font-medium">Location access is needed</p>
+                    <p className="text-xs text-muted-foreground">
+                      Please allow location access in your browser settings, then tap <strong>Refresh GPS</strong> to sort unvisited schools by distance from where you are now.
+                    </p>
+                  </div>
+                )}
+                {gpsStatus === "unavailable" && (
+                  <p className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+                    GPS location is unavailable on this device right now. Use a mobile device with location enabled, or browse the School Directory tab.
+                  </p>
+                )}
+                {gpsStatus === "ready" && nearbySchools.length === 0 && (
+                  <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+                    All schools have been completed for Term {activeTerm}!
+                  </p>
+                )}
+                {gpsStatus === "ready" && nearbySchools.length > 0 && (
+                  <ul className="space-y-2">
+                    {nearbySchools.map((s) => {
+                      const directionsUrl = coords
+                        ? `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&destination=${s.lat},${s.lng}`
+                        : s.mapUrl;
+                      return (
+                        <li key={s.udise} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+                          <Link href={`/schools/${s.udise}?term=${activeTerm}`} className="min-w-0 flex-1 hover:underline">
+                            <div className="truncate font-medium">{s.name}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {s.udise} · {s.distanceKm} km away
+                            </div>
+                          </Link>
+                          {directionsUrl && (
+                            <a
+                              href={directionsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border px-3 text-xs hover:bg-accent"
+                            >
+                              <MapPin className="size-3.5" aria-hidden /> Directions
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             )}
-            {gpsStatus === "unavailable" && (
-              <p className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
-                GPS location is unavailable on this device right now. Use a mobile device with location enabled, or browse the School directory tab.
-              </p>
-            )}
-            {gpsStatus === "ready" && nearbySchools.length === 0 && (
-              <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-                All schools have been completed!
-              </p>
-            )}
-            {gpsStatus === "ready" && nearbySchools.length > 0 && (
-              <ul className="space-y-2">
-                {nearbySchools.map((s) => {
-                  const directionsUrl = coords
-                    ? `https://www.google.com/maps/dir/?api=1&origin=${coords.lat},${coords.lng}&destination=${s.lat},${s.lng}`
-                    : s.mapUrl;
-                  return (
-                    <li key={s.udise} className="flex items-center justify-between gap-2 rounded-lg border p-3 text-sm">
-                      <Link href={`/schools/${s.udise}`} className="min-w-0 flex-1 hover:underline">
-                        <div className="truncate font-medium">{s.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {s.udise} · {s.distanceKm} km away
+
+            {tab === "reports" && (
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <label className="relative block flex-1">
+                    <span className="sr-only">Search submitted reports by school name</span>
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <Input
+                      value={reportQuery}
+                      onChange={(e) => setReportQuery(e.target.value)}
+                      placeholder="Search school name or UDISE"
+                      className="h-10 pl-9"
+                      inputMode="search"
+                    />
+                  </label>
+                  <select
+                    aria-label="Filter reports by term"
+                    value={reportTermFilter}
+                    onChange={(e) => setReportTermFilter(e.target.value as "all" | "1" | "2" | "3")}
+                    className="h-10 rounded-md border bg-card px-3 text-sm"
+                  >
+                    <option value="all">All terms</option>
+                    <option value="1">Term 1</option>
+                    <option value="2">Term 2</option>
+                    <option value="3">Term 3</option>
+                  </select>
+                </div>
+
+                {filteredReports.length === 0 ? (
+                  <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+                    No reports submitted yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {filteredReports.map((r) => (
+                      <li
+                        key={r.id}
+                        className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-medium">{r.schoolName}</span>
+                            <Badge variant="secondary" className="text-[11px]">
+                              Term {r.term}
+                            </Badge>
+                            <Badge className="bg-success/15 text-success hover:bg-success/15 text-[11px]">
+                              Submitted
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Submitted {formatIST(r.submittedAt ?? r.checkInAt)}
+                          </div>
                         </div>
-                      </Link>
-                      {directionsUrl && (
-                        <a
-                          href={directionsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border px-3 text-xs hover:bg-accent"
-                        >
-                          <MapPin className="size-3.5" aria-hidden /> Directions
-                        </a>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+                        <div className="flex items-center gap-2">
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/visits/${r.id}`}>View</Link>
+                          </Button>
+                          <DownloadReportButton visitId={r.id} size="sm" />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

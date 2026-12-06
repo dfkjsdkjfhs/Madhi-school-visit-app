@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/status-badge";
 import type { StatusFilter } from "@/components/summary-cards";
 import type { DirectorySchool, DirectoryTree as Tree } from "@/lib/data";
+import type { TermNumber } from "@/lib/types";
 
 type GroupMode = "cluster" | "brte";
 
@@ -49,13 +50,13 @@ function Section({
   );
 }
 
-function SchoolList({ schools }: { schools: DirectorySchool[] }) {
+function SchoolList({ schools, term }: { schools: DirectorySchool[]; term: TermNumber }) {
   return (
     <ul className="pb-1 pl-5">
       {schools.map((s) => (
         <li key={s.udise}>
           <Link
-            href={`/schools/${s.udise}`}
+            href={`/schools/${s.udise}?term=${term}`}
             className="flex items-center gap-2 rounded-lg px-2 py-2.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span className="min-w-0 flex-1">
@@ -65,7 +66,7 @@ function SchoolList({ schools }: { schools: DirectorySchool[] }) {
                 {s.distance_text ? ` · ${s.distance_text} from starting point` : ""}
               </span>
             </span>
-            <StatusBadge state={s.state} />
+            <StatusBadge state={s.states[term]} />
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Link>
         </li>
@@ -82,10 +83,12 @@ const FILTER_LABELS: Record<Exclude<StatusFilter, "all">, string> = {
 
 export function DirectoryTree({
   tree,
+  term = 1,
   statusFilter = "all",
   onClearFilter,
 }: {
   tree: Tree;
+  term?: TermNumber;
   statusFilter?: StatusFilter;
   onClearFilter?: () => void;
 }) {
@@ -106,7 +109,7 @@ export function DirectoryTree({
               .map((c) => ({
                 ...c,
                 schools: c.schools.filter((s) => {
-                  if (statusFilter !== "all" && s.state !== statusFilter) return false;
+                  if (statusFilter !== "all" && s.states[term] !== statusFilter) return false;
                   if (!q) return true;
                   return (
                     s.name.toLowerCase().includes(q) ||
@@ -121,7 +124,7 @@ export function DirectoryTree({
           .filter((b) => b.clusters.length),
       }))
       .filter((d) => d.blocks.length);
-  }, [tree, q, statusFilter]);
+  }, [tree, term, q, statusFilter]);
 
   const total = tree.reduce((n, d) => n + d.blocks.reduce((m, b) => m + b.clusters.reduce((k, c) => k + c.schools.length, 0), 0), 0);
 
@@ -193,10 +196,10 @@ export function DirectoryTree({
                 return (
                   <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${b.clusters.length} clusters`}>
                     {b.clusters.map((c) => {
-                      const done = c.schools.filter((s) => s.state === "completed").length;
+                      const done = c.schools.filter((s) => s.states[term] === "completed").length;
                       return (
                         <Section key={c.id} title={c.name} level={2} forceOpen={hasFilter} meta={`${done}/${c.schools.length} done`}>
-                          <SchoolList schools={c.schools} />
+                          <SchoolList schools={c.schools} term={term} />
                         </Section>
                       );
                     })}
@@ -219,7 +222,7 @@ export function DirectoryTree({
               return (
                 <Section key={b.id} title={b.name} level={1} defaultOpen forceOpen={hasFilter} meta={`${groups.length} BRTEs`}>
                   {groups.map((g) => {
-                    const done = g.schools.filter((s) => s.state === "completed").length;
+                    const done = g.schools.filter((s) => s.states[term] === "completed").length;
                     return (
                       <Section
                         key={g.id}
@@ -229,7 +232,7 @@ export function DirectoryTree({
                         forceOpen={hasFilter}
                         meta={`${done}/${g.schools.length} done`}
                       >
-                        <SchoolList schools={g.schools} />
+                        <SchoolList schools={g.schools} term={term} />
                       </Section>
                     );
                   })}

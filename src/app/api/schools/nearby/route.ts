@@ -2,20 +2,43 @@ import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { requireMemberApi } from "@/lib/auth";
 import { listNearbySchoolsByGps } from "@/lib/data";
+import type { TermNumber } from "@/lib/types";
 
-/** Returns unsubmitted schools nearest to the user's current GPS coordinates. */
+/**
+ * Returns unsubmitted schools nearest to either:
+ * - the given GPS coordinates (`lat` & `lng`), or
+ * - a reference school (`schoolUdise`) using its stored coordinates.
+ */
 export async function GET(req: Request) {
   const ctx = await requireMemberApi();
   if (ctx instanceof NextResponse) return ctx;
 
   const { searchParams } = new URL(req.url);
-  const lat = Number(searchParams.get("lat"));
-  const lng = Number(searchParams.get("lng"));
   const exclude = searchParams.get("exclude") ?? "";
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return jsonError("Valid lat and lng coordinates are required", 400);
+  const schoolUdise = searchParams.get("schoolUdise") ?? "";
+  const termParam = Number(searchParams.get("term"));
+  const term: TermNumber | undefined =
+    termParam === 1 || termParam === 2 || termParam === 3 ? termParam : undefined;
+
+  let lat = Number(searchParams.get("lat"));
+  let lng = Number(searchParams.get("lng"));
+
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && schoolUdise) {
+    const { data: refSchool } = await ctx.supabase
+      .from("schools")
+      .select("lat, lng")
+      .eq("udise", schoolUdise)
+      .maybeSingle();
+    if (refSchool?.lat != null && refSchool?.lng != null) {
+      lat = refSchool.lat;
+      lng = refSchool.lng;
+    }
   }
 
-  const schools = await listNearbySchoolsByGps(ctx.supabase, exclude, lat, lng, 5);
-  return NextResponse.json({ schools });
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return jsonError("Valid lat/lng or geocoded schoolUdise is required", 400);
+  }
+
+  const schools = await listNearbySchoolsByGps(ctx.supabase, exclude || schoolUdise, lat, lng, 5, term);
+  return NextResponse.json({ schools, origin: { lat, lng } });
 }

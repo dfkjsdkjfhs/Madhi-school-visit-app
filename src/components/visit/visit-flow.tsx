@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { VallamaiConfig } from "@/config/vallamai";
-import type { VisitRow } from "@/lib/types";
+import type { TermNumber, VisitRow } from "@/lib/types";
 import { STEPS, completedSteps, submissionIssues } from "@/lib/visits/steps";
 import { StepCheckIn } from "./step-checkin";
 import { StepClassroom } from "./step-classroom";
@@ -17,6 +17,7 @@ import type { KoboSummary, ServerPhoto, VisitState } from "./types";
 
 export type VisitFlowProps = {
   udise: string;
+  term?: TermNumber;
   initial: VisitState | null;
   initialStep: number;
   nsnopUrl: string | null;
@@ -32,7 +33,7 @@ function withStep(pathname: string, n: number) {
   return `${pathname}?${params.toString()}`;
 }
 
-export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
+export function VisitFlow({ udise, term = 1, initial, initialStep, nsnopUrl, koboFormUrl, koboPrefillPath, vallamai }: VisitFlowProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [visit, setVisit] = useState<VisitRow | null>(initial?.visit ?? null);
@@ -89,7 +90,7 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
     <section aria-labelledby="visit-heading" className="space-y-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="visit-heading" className="font-semibold">
-          {visit?.status === "submitted" ? "Submitted visit" : visit ? "Current visit" : "Start a visit"}
+          {visit?.status === "submitted" ? "Submitted visit" : visit ? "Current visit" : "Start a visit"} (Term {visit?.term ?? term})
         </h2>
       </div>
 
@@ -113,11 +114,12 @@ export function VisitFlow({ udise, initial, initialStep, nsnopUrl, koboFormUrl, 
           {step === 1 && (
             <StepCheckIn
               udise={udise}
+              term={term}
               visit={visit}
               nsnopUrl={nsnopUrl}
               onCheckedIn={(v) => {
                 setVisit(v);
-                router.replace(withStep(pathname, 1), { scroll: false });
+                window.history.replaceState(null, "", withStep(pathname, 1));
                 router.refresh();
               }}
             />

@@ -5,15 +5,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { apiJson } from "@/lib/photos/upload";
 import { formatIST } from "@/lib/visits/time";
-import type { VisitRow } from "@/lib/types";
+import type { TermNumber, VisitRow } from "@/lib/types";
 
 export function StepCheckIn({
   udise,
+  term = 1,
   visit,
   nsnopUrl,
   onCheckedIn,
 }: {
   udise: string;
+  term?: TermNumber;
   visit: VisitRow | null;
   nsnopUrl: string | null;
   onCheckedIn: (v: VisitRow) => void;
@@ -25,7 +27,10 @@ export function StepCheckIn({
     setBusy(true);
     setError(null);
     try {
-      const { visit } = await apiJson<{ visit: VisitRow }>("/api/visits", { method: "POST", body: JSON.stringify({ udise }) });
+      const { visit } = await apiJson<{ visit: VisitRow }>("/api/visits", {
+        method: "POST",
+        body: JSON.stringify({ udise, term }),
+      });
       onCheckedIn(visit);
       toast.success(`Checked in at ${formatIST(visit.check_in_at)}`);
     } catch (e) {
@@ -59,9 +64,6 @@ export function StepCheckIn({
           <div className="rounded-lg bg-success/10 p-3">
             <div className="text-xs text-muted-foreground">Checked in (server time)</div>
             <div className="text-lg font-semibold">{formatIST(visit.check_in_at)}</div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              Visit reference <span className="font-mono font-medium text-foreground">{visit.visit_ref}</span>
-            </div>
           </div>
         ) : (
           <>

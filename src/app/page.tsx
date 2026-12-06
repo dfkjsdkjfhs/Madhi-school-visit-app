@@ -2,13 +2,21 @@ import { AlertTriangle } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { DashboardClient } from "@/components/dashboard-client";
 import { requireMember } from "@/lib/auth";
-import { getDirectory } from "@/lib/data";
+import { getDirectory, listRecentSubmittedVisits } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
+function firstName(displayName: string | null | undefined) {
+  const clean = displayName?.trim().split(/\s+/)[0];
+  return clean || null;
+}
+
 export default async function DashboardPage() {
   const ctx = await requireMember();
-  const { tree, counts } = await getDirectory(ctx.supabase);
+  const [{ tree, countsByTerm, overallCounts }, submittedReports] = await Promise.all([
+    getDirectory(ctx.supabase),
+    listRecentSubmittedVisits(ctx.supabase),
+  ]);
 
   let unmatched = 0;
   if (ctx.role === "admin") {
@@ -16,13 +24,15 @@ export default async function DashboardPage() {
     unmatched = count ?? 0;
   }
 
+  const name = firstName(ctx.member.display_name);
+
   return (
     <>
       <AppHeader ctx={ctx} />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-5">
         <div>
-          <h1 className="text-xl font-semibold">School visits</h1>
-          <p className="text-sm text-muted-foreground">Tap any card to filter schools, or switch to Nearby Schools for GPS suggestions.</p>
+          <h1 className="text-xl font-semibold">{name ? `Hi ${name} 👋` : "Hi there 👋"}</h1>
+          <p className="text-sm text-muted-foreground">Track school visits across Term 1, Term 2, and Term 3.</p>
         </div>
         {unmatched > 0 && (
           <p role="status" className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
@@ -31,7 +41,12 @@ export default async function DashboardPage() {
             kobo_submissions table (visit_id is empty).
           </p>
         )}
-        <DashboardClient tree={tree} counts={counts} />
+        <DashboardClient
+          tree={tree}
+          countsByTerm={countsByTerm}
+          overallCounts={overallCounts}
+          submittedReports={submittedReports}
+        />
       </main>
     </>
   );

@@ -1,12 +1,15 @@
 import "server-only";
 import type { AuthContext } from "@/lib/auth";
 import { summarizeProgress, schoolState, type ProgressRow, type SchoolVisitState } from "@/lib/visits/progress";
-import type { BrteRow, KoboSubmissionRow, PhotoRow, SchoolRow, TeacherRow, VisitRow } from "@/lib/types";
+import type { BrteRow, KoboSubmissionRow, PhotoRow, SchoolRow, TeacherRow, TermNumber, VisitRow } from "@/lib/types";
 
 type Db = AuthContext["supabase"];
 
+export type TermCounts = { total: number; completed: number; inProgress: number; remaining: number };
+
 export type DirectorySchool = Pick<SchoolRow, "udise" | "name" | "category" | "distance_text" | "serial_no"> & {
   state: SchoolVisitState;
+  states: Record<TermNumber, SchoolVisitState>;
   brte: { id: string; name: string; phone: string } | null;
 };
 export type DirectoryTree = {
@@ -21,22 +24,45 @@ function check<T>(res: { data: T | null; error: { message: string } | null }, wh
 }
 
 export async function getDirectory(db: Db) {
-  const [districts, blocks, clusters, brtes, schools, progress] = await Promise.all([
+  const [districts, blocks, clusters, brtes, schools, termProgress] = await Promise.all([
     db.from("districts").select("id, name").order("name"),
     db.from("blocks").select("id, name, district_id").order("name"),
     db.from("clusters").select("id, name, block_id").order("name"),
     db.from("brtes").select("id, name, phone").order("name"),
     db.from("schools").select("udise, name, category, distance_text, serial_no, cluster_id, brte_id").order("serial_no"),
-    db.from("school_progress").select("udise, has_started, has_submitted"),
+    db.from("school_term_progress").select("udise, term, has_started, has_submitted"),
   ]);
   const d = check(districts, "districts") as { id: string; name: string }[];
   const b = check(blocks, "blocks") as { id: string; name: string; district_id: string }[];
   const c = check(clusters, "clusters") as { id: string; name: string; block_id: string }[];
   const br = check(brtes, "brtes") as BrteRow[];
-  const s = check(schools, "schools") as (Pick<SchoolRow, "udise" | "name" | "category" | "distance_text" | "serial_no" | "cluster_id" | "brte_id">)[];
-  const p = check(progress, "progress") as ProgressRow[];
-  const byUdise = new Map(p.map((x) => [x.udise, x]));
+  const s = check(schools, "schools") as Pick<SchoolRow, "udise" | "name" | "category" | "distance_text" | "serial_no" | "cluster_id" | "brte_id">[];
+  const tp = check(termProgress, "term progress") as (ProgressRow & { term: TermNumber })[];
   const brteById = new Map(br.map((x) => [x.id, { id: x.id, name: x.name, phone: x.phone }]));
+
+  const byTerm = {
+    1: new Map<string, ProgressRow>(),
+    2: new Map<string, ProgressRow>(),
+    3: new Map<string, ProgressRow>(),
+  };
+  for (const row of tp) {
+    if (row.term === 1 || row.term === 2 || row.term === 3) {
+      byTerm[row.term].set(row.udise, row);
+    }
+  }
+
+  const udises = s.map((x) => x.udise);
+  const countsByTerm: Record<TermNumber, TermCounts> = {
+    1: summarizeProgress(udises, [...byTerm[1].values()]),
+    2: summarizeProgress(udises, [...byTerm[2].values()]),
+    3: summarizeProgress(udises, [...byTerm[3].values()]),
+  };
+  const overallCounts: TermCounts = {
+    total: countsByTerm[1].total + countsByTerm[2].total + countsByTerm[3].total,
+    completed: countsByTerm[1].completed + countsByTerm[2].completed + countsByTerm[3].completed,
+    inProgress: countsByTerm[1].inProgress + countsByTerm[2].inProgress + countsByTerm[3].inProgress,
+    remaining: countsByTerm[1].remaining + countsByTerm[2].remaining + countsByTerm[3].remaining,
+  };
 
   const tree: DirectoryTree = d.map((district) => ({
     id: district.id,
@@ -53,20 +79,28 @@ export async function getDirectory(db: Db) {
             name: cluster.name,
             schools: s
               .filter((x) => x.cluster_id === cluster.id)
-              .map((x) => ({
-                udise: x.udise,
-                name: x.name,
-                category: x.category,
-                distance_text: x.distance_text,
-                serial_no: x.serial_no,
-                state: schoolState(byUdise.get(x.udise)),
-                brte: x.brte_id ? brteById.get(x.brte_id) ?? null : null,
-              })),
+              .map((x) => {
+                const states: Record<TermNumber, SchoolVisitState> = {
+                  1: schoolState(byTerm[1].get(x.udise)),
+                  2: schoolState(byTerm[2].get(x.udise)),
+                  3: schoolState(byTerm[3].get(x.udise)),
+                };
+                return {
+                  udise: x.udise,
+                  name: x.name,
+                  category: x.category,
+                  distance_text: x.distance_text,
+                  serial_no: x.serial_no,
+                  state: states[1],
+                  states,
+                  brte: x.brte_id ? brteById.get(x.brte_id) ?? null : null,
+                };
+              }),
           })),
       })),
   }));
 
-  return { tree, counts: summarizeProgress(s.map((x) => x.udise), p) };
+  return { tree, counts: countsByTerm[1], countsByTerm, overallCounts };
 }
 
 export type SchoolDetails = SchoolRow & {
@@ -134,17 +168,20 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/** Returns up to 5 unsubmitted schools nearest to the given GPS coordinates. */
+/** Returns up to 5 unsubmitted schools nearest to the given coordinates (for a term or overall). */
 export async function listNearbySchoolsByGps(
   db: Db,
   currentUdise: string,
   lat: number,
   lng: number,
   limit = 5,
+  term?: TermNumber,
 ): Promise<NearbySchool[]> {
   const [schoolsRes, progressRes] = await Promise.all([
     db.from("schools").select("udise, name, map_url, lat, lng").neq("udise", currentUdise),
-    db.from("school_progress").select("udise, has_submitted"),
+    term
+      ? db.from("school_term_progress").select("udise, has_submitted").eq("term", term)
+      : db.from("school_progress").select("udise, has_submitted"),
   ]);
   const schools = check(schoolsRes, "nearby schools") as {
     udise: string;
@@ -176,16 +213,17 @@ export type RecentVisit = {
   id: string;
   udise: string;
   schoolName: string;
+  term: TermNumber;
   visitRef: string;
   checkInAt: string;
   checkOutAt: string | null;
   submittedAt: string | null;
 };
 
-export async function listRecentSubmittedVisits(db: Db, limit = 50): Promise<RecentVisit[]> {
+export async function listRecentSubmittedVisits(db: Db, limit = 100): Promise<RecentVisit[]> {
   const res = await db
     .from("visits")
-    .select("id, udise, visit_ref, check_in_at, check_out_at, submitted_at, schools(name)")
+    .select("id, udise, term, visit_ref, check_in_at, check_out_at, submitted_at, schools(name)")
     .eq("status", "submitted")
     .order("submitted_at", { ascending: false })
     .limit(limit);
@@ -199,6 +237,7 @@ export async function listRecentSubmittedVisits(db: Db, limit = 50): Promise<Rec
       id: v.id,
       udise: v.udise,
       schoolName,
+      term: (v.term === 2 || v.term === 3 ? v.term : 1) as TermNumber,
       visitRef: v.visit_ref,
       checkInAt: v.check_in_at,
       checkOutAt: v.check_out_at,

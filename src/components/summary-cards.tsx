@@ -6,15 +6,19 @@ type Counts = { total: number; completed: number; inProgress: number; remaining:
 
 export function SummaryCards({
   counts,
+  totalLabel = "Total schools",
+  interactive = true,
   activeFilter = "all",
   onSelectFilter,
 }: {
   counts: Counts;
+  totalLabel?: string;
+  interactive?: boolean;
   activeFilter?: StatusFilter;
   onSelectFilter?: (filter: StatusFilter) => void;
 }) {
   const cards: { key: StatusFilter; label: string; value: number; Icon: typeof School; tone: string }[] = [
-    { key: "all", label: "Total schools", value: counts.total, Icon: School, tone: "text-primary" },
+    { key: "all", label: totalLabel, value: counts.total, Icon: School, tone: "text-primary" },
     { key: "completed", label: "Completed", value: counts.completed, Icon: CheckCircle2, tone: "text-success" },
     { key: "in_progress", label: "In progress", value: counts.inProgress, Icon: Clock, tone: "text-warning" },
     { key: "not_started", label: "Remaining", value: counts.remaining, Icon: CircleDashed, tone: "text-muted-foreground" },
@@ -24,8 +28,19 @@ export function SummaryCards({
     <section aria-label="Visit progress" className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {cards.map(({ key, label, value, Icon, tone }) => {
-          const isActive = activeFilter === key;
+          const isActive = interactive && activeFilter === key;
           const nextFilter: StatusFilter = key !== "all" && isActive ? "all" : key;
+          if (!interactive) {
+            return (
+              <div key={key} className="rounded-xl border bg-card p-3 text-left shadow-xs">
+                <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                  {label}
+                  <Icon className={`size-4 ${tone}`} aria-hidden />
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
+              </div>
+            );
+          }
           return (
             <button
               key={key}

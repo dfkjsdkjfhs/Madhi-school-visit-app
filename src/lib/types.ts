@@ -38,10 +38,13 @@ export type BrteRow = { id: string; name: string; phone: string };
 export type VisitStatus = "in_progress" | "submitted";
 export type VallamaiOptionId = "brte" | "teachers" | "both";
 
+export type TermNumber = 1 | 2 | 3;
+
 export type VisitRow = {
   id: string;
   udise: string;
   recorded_by: string;
+  term: TermNumber;
   status: VisitStatus;
   visit_ref: string;
   check_in_at: string;

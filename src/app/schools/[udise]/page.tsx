@@ -11,6 +11,7 @@ import { getSchool, getVisitAttachments, listSchoolVisits, signPhotoUrls } from 
 import { humanizeVisitType } from "@/lib/kobo/payload";
 import { serverEnv } from "@/lib/server-env";
 import { durationMs, formatDuration, formatIST } from "@/lib/visits/time";
+import type { TermNumber } from "@/lib/types";
 import type { VisitState } from "@/components/visit/types";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +21,13 @@ export default async function SchoolPage({
   searchParams,
 }: {
   params: Promise<{ udise: string }>;
-  searchParams: Promise<{ step?: string }>;
+  searchParams: Promise<{ step?: string; term?: string }>;
 }) {
   const ctx = await requireMember();
   const { udise } = await params;
-  const { step } = await searchParams;
+  const { step, term: termParam } = await searchParams;
+  const parsedTerm = Number(termParam);
+  const term: TermNumber = parsedTerm === 2 || parsedTerm === 3 ? parsedTerm : 1;
   if (!/^\d{11}$/.test(udise)) notFound();
   const [school, visits] = await Promise.all([
     getSchool(ctx.supabase, udise),
@@ -33,7 +36,9 @@ export default async function SchoolPage({
   if (!school) notFound();
 
   const recorder = canRecord(ctx.role);
-  const open = recorder ? visits.find((v) => v.status === "in_progress" && v.recorded_by === ctx.userId) ?? null : null;
+  const open = recorder
+    ? visits.find((v) => v.status === "in_progress" && v.recorded_by === ctx.userId && (v.term ?? 1) === term) ?? null
+    : null;
   const requested = Number(step);
   const initialStep =
     Number.isInteger(requested) && requested >= 1 && requested <= 5 ? requested : open?.current_step ?? 1;
@@ -68,8 +73,9 @@ export default async function SchoolPage({
 
         {recorder ? (
           <VisitFlow
-            key={initial?.visit.id ?? "new"}
+            key={`${term}-${initial?.visit.id ?? "new"}`}
             udise={udise}
+            term={term}
             initial={initial}
             initialStep={initialStep}
             nsnopUrl={ctx.member.nsnop_url}
