@@ -254,12 +254,13 @@ export type AnalyticsSchool = {
   clusterName: string;
   brteId: string;
   brteName: string;
-  state: SchoolVisitState;
+  states: Record<TermNumber, SchoolVisitState>;
 };
 
 export type AnalyticsVisit = {
   id: string;
   udise: string;
+  term: TermNumber;
   checkInAt: string;
   checkOutAt: string | null;
   submittedAt: string | null;
@@ -268,18 +269,26 @@ export type AnalyticsVisit = {
 };
 
 export async function getAnalyticsData(db: Db): Promise<{ schools: AnalyticsSchool[]; visits: AnalyticsVisit[] }> {
-  const [clustersRes, brtesRes, schoolsRes, progressRes, visitsRes, koboRes] = await Promise.all([
+  const [clustersRes, brtesRes, schoolsRes, termProgressRes, visitsRes, koboRes] = await Promise.all([
     db.from("clusters").select("id, name"),
     db.from("brtes").select("id, name"),
     db.from("schools").select("udise, name, category, cluster_id, brte_id"),
-    db.from("school_progress").select("udise, has_started, has_submitted"),
-    db.from("visits").select("id, udise, status, check_in_at, check_out_at, submitted_at, vallamai_option").eq("status", "submitted"),
+    db.from("school_term_progress").select("udise, term, has_started, has_submitted"),
+    db.from("visits").select("id, udise, term, status, check_in_at, check_out_at, submitted_at, vallamai_option").eq("status", "submitted"),
     db.from("kobo_submissions").select("visit_id, visit_type"),
   ]);
 
   const clusters = new Map((check(clustersRes, "clusters") as { id: string; name: string }[]).map((c) => [c.id, c.name]));
   const brtes = new Map((check(brtesRes, "brtes") as { id: string; name: string }[]).map((b) => [b.id, b.name]));
-  const progress = new Map((check(progressRes, "progress") as ProgressRow[]).map((p) => [p.udise, p]));
+  const tp = check(termProgressRes, "term progress") as (ProgressRow & { term: TermNumber })[];
+  const byTerm = {
+    1: new Map<string, ProgressRow>(),
+    2: new Map<string, ProgressRow>(),
+    3: new Map<string, ProgressRow>(),
+  };
+  for (const row of tp) {
+    if (row.term === 1 || row.term === 2 || row.term === 3) byTerm[row.term].set(row.udise, row);
+  }
   const schoolsRaw = check(schoolsRes, "schools") as {
     udise: string;
     name: string;
@@ -290,6 +299,7 @@ export async function getAnalyticsData(db: Db): Promise<{ schools: AnalyticsScho
   const visitsRaw = check(visitsRes, "visits") as {
     id: string;
     udise: string;
+    term: TermNumber | null;
     check_in_at: string;
     check_out_at: string | null;
     submitted_at: string | null;
@@ -313,12 +323,17 @@ export async function getAnalyticsData(db: Db): Promise<{ schools: AnalyticsScho
     clusterName: clusters.get(s.cluster_id) ?? s.cluster_id,
     brteId: s.brte_id ?? "unassigned",
     brteName: s.brte_id ? brtes.get(s.brte_id) ?? "Unassigned" : "Unassigned",
-    state: schoolState(progress.get(s.udise)),
+    states: {
+      1: schoolState(byTerm[1].get(s.udise)),
+      2: schoolState(byTerm[2].get(s.udise)),
+      3: schoolState(byTerm[3].get(s.udise)),
+    },
   }));
 
   const visits: AnalyticsVisit[] = visitsRaw.map((v) => ({
     id: v.id,
     udise: v.udise,
+    term: v.term === 2 || v.term === 3 ? v.term : 1,
     checkInAt: v.check_in_at,
     checkOutAt: v.check_out_at,
     submittedAt: v.submitted_at,

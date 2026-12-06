@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import type { AnalyticsSchool, AnalyticsVisit } from "@/lib/data";
+import type { TermNumber } from "@/lib/types";
 import { durationMs, formatDuration } from "@/lib/visits/time";
 
 type BarRow = {
@@ -67,9 +68,13 @@ function BarChartCard({
 }
 
 export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[]; visits: AnalyticsVisit[] }) {
+  const [term, setTerm] = useState<"all" | "1" | "2" | "3">("all");
   const [clusterId, setClusterId] = useState("all");
   const [brteId, setBrteId] = useState("all");
   const [category, setCategory] = useState("all");
+
+  const activeTerm: TermNumber | null = term === "1" ? 1 : term === "2" ? 2 : term === "3" ? 3 : null;
+  const activeTerms = useMemo<TermNumber[]>(() => (activeTerm ? [activeTerm] : [1, 2, 3]), [activeTerm]);
 
   const clusters = useMemo(
     () =>
@@ -100,11 +105,23 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
   );
 
   const filteredUdises = useMemo(() => new Set(filteredSchools.map((s) => s.udise)), [filteredSchools]);
-  const filteredVisits = useMemo(() => visits.filter((v) => filteredUdises.has(v.udise)), [visits, filteredUdises]);
+  const filteredVisits = useMemo(
+    () => visits.filter((v) => filteredUdises.has(v.udise) && (!activeTerm || v.term === activeTerm)),
+    [visits, filteredUdises, activeTerm],
+  );
 
-  const completedCount = filteredSchools.filter((s) => s.state === "completed").length;
-  const inProgressCount = filteredSchools.filter((s) => s.state === "in_progress").length;
-  const remainingCount = filteredSchools.filter((s) => s.state === "not_started").length;
+  let completedCount = 0;
+  let inProgressCount = 0;
+  let remainingCount = 0;
+  for (const s of filteredSchools) {
+    for (const t of activeTerms) {
+      const st = s.states[t];
+      if (st === "completed") completedCount++;
+      else if (st === "in_progress") inProgressCount++;
+      else remainingCount++;
+    }
+  }
+  const totalSlots = filteredSchools.length * activeTerms.length;
 
   const avgDurationMs = useMemo(() => {
     const durations = filteredVisits
@@ -118,34 +135,40 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
     const map = new Map<string, { label: string; value: number; total: number }>();
     for (const s of filteredSchools) {
       const cur = map.get(s.clusterId) ?? { label: s.clusterName, value: 0, total: 0 };
-      cur.total++;
-      if (s.state === "completed") cur.value++;
+      for (const t of activeTerms) {
+        cur.total++;
+        if (s.states[t] === "completed") cur.value++;
+      }
       map.set(s.clusterId, cur);
     }
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [filteredSchools]);
+  }, [filteredSchools, activeTerms]);
 
   const byBrte: BarRow[] = useMemo(() => {
     const map = new Map<string, { label: string; value: number; total: number }>();
     for (const s of filteredSchools) {
       const cur = map.get(s.brteId) ?? { label: s.brteName, value: 0, total: 0 };
-      cur.total++;
-      if (s.state === "completed") cur.value++;
+      for (const t of activeTerms) {
+        cur.total++;
+        if (s.states[t] === "completed") cur.value++;
+      }
       map.set(s.brteId, cur);
     }
     return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [filteredSchools]);
+  }, [filteredSchools, activeTerms]);
 
   const byCategory: BarRow[] = useMemo(() => {
     const map = new Map<string, { label: string; value: number; total: number }>();
     for (const s of filteredSchools) {
       const cur = map.get(s.category) ?? { label: s.category, value: 0, total: 0 };
-      cur.total++;
-      if (s.state === "completed") cur.value++;
+      for (const t of activeTerms) {
+        cur.total++;
+        if (s.states[t] === "completed") cur.value++;
+      }
       map.set(s.category, cur);
     }
     return [...map.values()].sort((a, b) => b.total - a.total);
-  }, [filteredSchools]);
+  }, [filteredSchools, activeTerms]);
 
   const visitBreakdown: BarRow[] = useMemo(() => {
     const total = Math.max(1, filteredVisits.length);
@@ -167,11 +190,20 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
     ];
   }, [filteredVisits]);
 
-  const hasFilters = clusterId !== "all" || brteId !== "all" || category !== "all";
+  const hasFilters = term !== "all" || clusterId !== "all" || brteId !== "all" || category !== "all";
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="space-y-1 text-xs">
+          <span className="font-medium text-muted-foreground">Term</span>
+          <Select value={term} onChange={(e) => setTerm(e.target.value as "all" | "1" | "2" | "3")}>
+            <option value="all">Overall (All 3 Terms)</option>
+            <option value="1">Term 1</option>
+            <option value="2">Term 2</option>
+            <option value="3">Term 3</option>
+          </Select>
+        </label>
         <label className="space-y-1 text-xs">
           <span className="font-medium text-muted-foreground">Cluster</span>
           <Select value={clusterId} onChange={(e) => setClusterId(e.target.value)}>
@@ -206,12 +238,13 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
           </Select>
         </label>
         {hasFilters && (
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2 lg:col-span-4">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => {
+                setTerm("all");
                 setClusterId("all");
                 setBrteId("all");
                 setCategory("all");
@@ -225,8 +258,8 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border bg-card p-3">
-          <div className="text-xs text-muted-foreground">Schools in filter</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{filteredSchools.length}</div>
+          <div className="text-xs text-muted-foreground">{activeTerm ? `Term ${activeTerm} schools` : "Total visits (3 terms)"}</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">{totalSlots}</div>
         </div>
         <div className="rounded-xl border bg-card p-3">
           <div className="text-xs text-muted-foreground">Completed / In progress / Remaining</div>
@@ -248,17 +281,17 @@ export function AnalyticsClient({ schools, visits }: { schools: AnalyticsSchool[
       <div className="grid grid-cols-1 gap-4">
         <BarChartCard
           title="Completion by Cluster"
-          subtitle="Completed schools vs total schools in each cluster"
+          subtitle={activeTerm ? `Term ${activeTerm}: completed vs total schools in each cluster` : "Overall (all 3 terms): completed vs total visits per cluster"}
           rows={byCluster}
         />
         <BarChartCard
           title="Completion by BRTE"
-          subtitle="Completed schools vs total schools assigned to each BRTE"
+          subtitle={activeTerm ? `Term ${activeTerm}: completed vs total schools per BRTE` : "Overall (all 3 terms): completed vs total visits per BRTE"}
           rows={byBrte}
         />
         <BarChartCard
           title="Schools by Category"
-          subtitle="Completed schools vs total schools per category"
+          subtitle={activeTerm ? `Term ${activeTerm}: completed vs total schools per category` : "Overall (all 3 terms): completed vs total visits per category"}
           rows={byCategory}
         />
         <BarChartCard
