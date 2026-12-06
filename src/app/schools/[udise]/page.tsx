@@ -77,7 +77,7 @@ export default async function SchoolPage({
 
         {recorder ? (
           <VisitFlow
-            key={`${term}-${initial?.visit.id ?? "new"}`}
+            key={term}
             udise={udise}
             term={term}
             returnCluster={returnCluster}

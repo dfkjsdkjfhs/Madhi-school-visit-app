@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button";
 import { DownloadReportButton } from "@/components/download-report-button";
 import type { NearbySchool } from "@/lib/data";
 import { ApiError, apiJson } from "@/lib/photos/upload";
-import type { VisitRow } from "@/lib/types";
+import type { TermNumber, VisitRow } from "@/lib/types";
 import { STEPS, type SubmissionIssue } from "@/lib/visits/steps";
 import { durationMs, formatDuration, formatIST } from "@/lib/visits/time";
 
 export function StepSubmit({
   visit,
+  term = 1,
   issues,
   editable,
   returnCluster = "all",
@@ -20,6 +21,7 @@ export function StepSubmit({
   goToStep,
 }: {
   visit: VisitRow;
+  term?: TermNumber;
   issues: SubmissionIssue[];
   editable: boolean;
   returnCluster?: string;
@@ -81,10 +83,10 @@ export function StepSubmit({
 
   const closeNearbyAndRedirect = useCallback(() => {
     setNearbyModalOpen(false);
-    const term = visit.term ?? 1;
+    const targetTerm = visit.term ?? term;
     const clusterQs = returnCluster !== "all" ? `&cluster=${encodeURIComponent(returnCluster)}` : "";
-    window.location.assign(`/?term=${term}${clusterQs}`);
-  }, [visit.term, returnCluster]);
+    window.location.assign(`/?term=${targetTerm}${clusterQs}`);
+  }, [visit.term, term, returnCluster]);
 
   async function submit() {
     if (busy !== null) return;

@@ -157,12 +157,12 @@ export function VisitFlow({ udise, term = 1, returnCluster = "all", initial, ini
           {step === 5 && visit && (
             <StepSubmit
               visit={visit}
+              term={term}
               issues={issues}
               editable={editable}
               returnCluster={returnCluster}
               onVisit={(v) => {
                 setVisit(v);
-                if (v.status === "submitted") router.refresh();
               }}
               goToStep={goTo}
             />
